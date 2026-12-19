@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d0906">
+<title>Crown Cards</title>
+<link rel="stylesheet" href="hall.css?v=14">
+<link rel="stylesheet" href="sat.css?v=2">
+</head>
+<body>
+<main id="hall">
+  <div id="stage" aria-live="polite"></div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <button class="arrow" id="prev" data-t-label="prev">&#8249;</button>
+  <button class="arrow" id="next" data-t-label="next">&#8250;</button>
+
+  <header id="top">
+    <div id="left">
+      <button id="menuBtn" class="chip"><span data-t="menu"></span>&nbsp;&#9776;</button>    </div>
+    <div id="wallet">
+      <span class="chip" id="balance"></span>
+      <button class="chip gold" id="topup" data-t="topup"></button>
+    </div>
+  </header>
+
+  <footer id="caption">
+    <div id="label">
+      <h1 id="title"><span id="name"></span><em id="soon" data-t="soon" hidden></em></h1>
+      <p id="sub"></p>
+    </div>
+    <nav id="dots"></nav>
+    <button id="sit" class="btn" data-t="sit"></button>
+  </footer>
+
+  <div id="shade"></div>
+  <section id="sheet" aria-hidden="true">
+    <button id="close" data-t-label="close">&#10005;</button>
+    <h2 id="sheetName"></h2>
+    <div id="modes"></div>
+    <p id="stake"></p>
+    <div id="pkList" hidden></div>
+  </section>
+
+  <!-- меню игры: всё, что было в лобби Турнира -->
+  <div id="drawerShade"></div>
+  <nav id="drawer" aria-hidden="true">
+    <h2 data-t="menu"></h2>
+    <div id="drawerItems"></div>
+  </nav>
+
+  <div id="loader"><div id="loadText" data-t="loading"></div><div id="bar"><i></i></div></div>
+</main>
+<div id="turn" data-t="turn"></div>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="/play/fs.js?v=3" data-pos="low"></script>
+<script type="module" src="hall.js?v=20"></script>
+<script src="sat.js?v=4" defer></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+// Обмен: настоящие игроки из Телеграма, карты не должны размножаться.
+import { headersFor } from './tguser.mjs';
+const B='http://127.0.0.1:3210';
+const A=headersFor(900001000+Math.floor(Math.random()*9000),'Первый');
+const Bh=headersFor(900002000+Math.floor(Math.random()*9000),'Второй');
+const j=async(h,p,b)=>(await fetch(B+p,{method:b?'POST':'GET',headers:h,body:b?JSON.stringify(b):undefined})).json();
+const ca=await j(A,'/api/collection'), cb=await j(Bh,'/api/collection');
+console.log('до обмена:', ca.total, 'и', cb.total);
+const give=ca.cards.filter(x=>x.name==='Скелет'&&x.tier===0).slice(0,2);
+const off=await j(A,'/api/swap/create',{give:give.map(x=>x.id),wantName:'Пехотинец',wantTier:0});
+console.log('предложение:', off.error || (off.id+': '+off.count+' Скелета на Пехотинца'));
+const wrong=cb.cards.filter(x=>x.name==='Лучник').slice(0,2).map(x=>x.id);
+console.log('не те карты:', (await j(Bh,'/api/swap/accept',{id:off.id,pay:wrong})).error);
+const pay=cb.cards.filter(x=>x.name==='Пехотинец'&&x.tier===0).slice(0,2).map(x=>x.id);
+const acc=await j(Bh,'/api/swap/accept',{id:off.id,pay});
+console.log('обмен:', acc.error || ('получено '+acc.got.map(x=>x.name+' #'+x.no).join(', ')));
+const ca2=await j(A,'/api/collection'), cb2=await j(Bh,'/api/collection');
+console.log('после:', ca2.total, 'и', cb2.total, '· сумма сохранилась:', ca.total+cb.total===ca2.total+cb2.total);
+console.log('Пехотинцев у первого:', ca2.cards.filter(x=>x.name==='Пехотинец').length, '(было', ca.cards.filter(x=>x.name==='Пехотинец').length+')');
+console.log('повторно принять:', (await j(Bh,'/api/swap/accept',{id:off.id,pay})).error);

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Таверна Кроунвиля</title>
+<link rel="stylesheet" href="style.css?v=1211a">
+<link rel="stylesheet" href="poker2.css?v=1212a">
+</head>
+<body>
+<main id="lobby" hidden><!-- старое лобби убрано 07.12: вход — зал со столами; здесь остались только Голд и «Онлайн» для окна игры с человеком -->
+  <div class="lobbybar"><span class="exit" id="goldBadge" hidden>Голд</span><button class="exit" id="online">Онлайн</button></div>
+</main>
+
+<main id="chess" hidden>
+  <canvas id="board"></canvas>
+</main>
+
+<main id="durak" hidden>
+  <div id="foe"></div>
+  <div id="pile"></div>
+  <div id="field"></div>
+  <div id="actions"></div>
+  <div id="hand"></div>
+</main>
+
+<!-- домино «Козёл»: четверо, пара на пару (domino.js) -->
+<main id="domino" hidden>
+  <div class="dseat top" id="dSeat2"><span class="nm"></span><span class="tiles"></span></div>
+  <div class="dseat left" id="dSeat1"><span class="nm"></span><span class="tiles"></span></div>
+  <div class="dseat right" id="dSeat3"><span class="nm"></span><span class="tiles"></span></div>
+  <div id="dField"><canvas id="dCanvas" width="2000" height="1240"></canvas><button id="dEndL" class="dend" hidden></button><button id="dEndR" class="dend" hidden></button></div>
+  <div id="dScore"></div>
+  <div id="dHand"></div>
+  <div id="dBanner" hidden><p></p><button class="primary"></button></div>
+</main>
+
+<!-- покер: стол на 6 мест; с ботами — бесплатные фишки, стол людей — на Голд -->
+<main id="poker" hidden>
+  <div id="ptable">
+    <div id="pseats"></div>
+    <div id="pmid"><div id="ppot"></div><div id="pboard"></div><div id="plog"></div></div>
+    <div id="pme"></div>
+    <div id="phand"></div>
+    <div id="pacts"></div>
+    <div id="pturn"></div>
+    <div id="pblind"><span id="pblindText">Блайнды</span><span id="pblindPick" hidden><button data-sb="10">10/20</button><button data-sb="50">50/100</button><button data-sb="100">100/200</button></span></div>
+  </div>
+  <section id="pwait" hidden>
+    <p id="pwInfo"></p>
+    <p id="pwCode"></p>
+    <div id="pwSeats" hidden></div>
+    <div class="row"><button id="pwLock">🔓 Стол открыт</button></div>
+    <p id="pwLockNote" class="note"></p>
+    <div class="row"><button id="pwShare">Отправить ссылку</button><button id="pwAddBot">Добавить бота</button></div>
+    <div class="row"><button id="pwStart" class="primary">Начать</button><button id="pwBots">Начать с ботами</button></div>
+    <p id="pwHint"></p>
+    <p class="note" id="pwNote"></p>
+  </section>
+</main>
+
+<!-- покер, новый интерфейс (09.12, только админам): poker2.js + poker2.css -->
+<main id="p2" hidden>
+  <div id="p2top"><button id="p2opt" class="ib" title="Опции"></button><button id="p2away" class="ib" title="Away" hidden></button><button id="p2log0" class="ib" title="Лог"></button></div>
+  <div id="p2stage">
+    <div id="p2tab">
+      <div id="p2felt"></div>
+      <div id="p2seats"></div>
+      <div id="p2mid"><div id="p2pot"></div><div id="p2board"></div></div>
+      <div id="p2info"></div>
+    </div>
+    <div id="p2acts">
+      <div id="p2strip"><button class="pre" data-pre="cf"></button><button class="pre" data-pre="call"></button><button class="pre" data-pre="any"></button><span id="p2msg"></span><span id="p2clock" class="clk"></span></div>
+      <div id="p2sizer"><div id="p2presets"></div><div id="p2slrow"><button id="p2mn" class="step">−</button><input id="p2rg" type="range" min="0" max="100" value="0"><button id="p2pl" class="step">+</button><input id="p2amt" class="amt" type="text" inputmode="numeric"></div></div>
+      <div id="p2btns"><button id="p2bf" class="b fold"></button><button id="p2bc" class="b main"></button><button id="p2br" class="b raise"></button></div>
+    </div>
+  </div>
+  <section id="p2wait" hidden>
+    <p id="p2wInfo"></p><p id="p2wCode"></p><div id="p2wSeats"></div>
+    <div class="row"><button id="p2wLock">Стол открыт</button></div>
+    <div class="row"><button id="p2wShare">Отправить ссылку</button><button id="p2wAdd">Добавить бота</button></div>
+    <div class="row"><button id="p2wStart" class="primary">Начать</button><button id="p2wBots">Начать с ботами</button></div>
+    <p id="p2wHint"></p>
+  </section>
+  <div id="p2set" hidden></div>
+  <div id="p2log" hidden></div>
+</main>
+
+<header id="bar" hidden>
+  <button id="back">В зал</button>
+  <div id="status">Твой ход</div>
+  <button id="level">Бот: обычный</button>
+  <span id="rival" hidden></span>
+  <button id="undo">Вернуть ход</button>
+  <button id="restart">Заново</button>
+  <button id="pkSnd" hidden title="Звук">🔊</button>
+  <button id="pkMode" hidden title="Тест — новый вид стола, Прод — как у всех; стол и раздача остаются те же">Режим: Прод</button>
+  <span id="radioHost"></span>
+</header>
+
+<!-- партия с человеком: выбрать игру и ставку в Голд, ждать соперника из зала, позвать по ссылке или войти по коду -->
+<section id="pvp" hidden>
+  <h2>Партия с человеком</h2>
+  <div class="games"><button data-g="chess">Шахматы</button><button data-g="checkers">Шашки</button><button data-g="durak">Дурак</button><button data-g="poker">Покер</button><button data-g="domino">Домино</button></div>
+  <div class="row" id="stakes"><span class="lbl">Ставка</span><button data-s="0" id="noStake">без ставки</button><button data-s="1" class="on">1</button><button data-s="5">5</button><button data-s="10">10</button><span class="lbl" id="stakeUnit">Голд</span></div>
+  <p class="note">У тебя <b id="goldHave">…</b> Голд. Голд — бесплатная валюта: купить или вывести её нельзя, с ботом игра бесплатная.</p>
+  <div class="row"><button id="waitBtn" class="primary">Ждать в зале</button><button id="linkBtn">Пригласить по ссылке</button></div>
+  <div id="waitBox" hidden>
+    <p>Ждём соперника. Код стола: <b id="waitCode"></b></p>
+    <div class="row"><button id="shareBtn" class="primary">Отправить ссылку</button><button id="cancelBtn">Отменить</button></div>
+  </div>
+  <div class="row"><input id="codeIn" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="Код стола"><button id="codeGo">Войти по коду</button></div>
+  <h3>Сейчас в таверне</h3>
+  <div id="hallList"></div>
+  <button id="pvpClose">Закрыть</button>
+</section>
+<!-- первый вход в таверну: подарок 100 Голд -->
+<div id="gift" hidden><p>С первым входом в Таверну!<br>Тебе — <b>100 Голд</b></p><p class="note">Играй с людьми на Голд, с ботом — бесплатно. Купить или вывести Голд нельзя.</p><button id="giftOk" class="primary">Спасибо</button></div>
+<div id="ask" hidden><p id="askText"></p><div class="row"><button id="askYes" class="primary">Да, выйти</button><button id="askNo">Остаться</button></div></div>
+<div id="toast" hidden></div>
+<div id="turn">Поверни телефон горизонтально</div>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="/play/fs.js?v=3" data-pos="bl"></script>
+<script>
+  // внутри Telegram: развернуть окно, занять весь экран (шапка Telegram прячется)
+  // и вернуть игроку его вход при выходе в Турнир Короны
+  try {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready(); tg.expand();
+      // в полном экране сверху кнопки Telegram («Закрыть», ⌄ ⋮): шапку стола ставим ниже них
+      const tgTop = () => { try { const a = tg.safeAreaInset || {}, c = tg.contentSafeAreaInset || {}; let t = (a.top || 0) + (c.top || 0); if (tg.isFullscreen && t < 44) t = 56; document.documentElement.style.setProperty("--tgtop", t + "px"); document.documentElement.style.setProperty("--tgsa", (a.top || 0) + "px"); document.documentElement.style.setProperty("--tgct", Math.max(0, t - (a.top || 0)) + "px"); } catch (e) {} };
+      tgTop(); ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged", "viewportChanged"].forEach(ev => { try { tg.onEvent(ev, tgTop); } catch (e) {} });
+      // полный экран — только по кнопке игрока (/play/fs.js), по умолчанию обычное окно
+      // дуэль настроена под обычный экран: выходим из полного режима при любом уходе со страницы
+      const exitFs = () => { try { if (tg.isFullscreen && typeof tg.exitFullscreen === "function") tg.exitFullscreen(); } catch (e) {} };
+      // 07.12: из полного экрана не выходим при уходе в зал — иначе Telegram сжимает окно наполовину
+    }
+  } catch (e) {}
+  document.querySelectorAll('a.toGame').forEach(a => a.href = '/play/' + location.hash);
+</script>
+<script src="mtt-follow.js?v=1"></script>
+<script type="module" src="index.js?v=1218"></script>
+<script type="module" src="voice.js?v=1"></script>
+</body>
+</html>

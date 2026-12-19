@@ -1,0 +1,1566 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Турнир Ходоков</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#0b0f16; --panel:#121826; --panel2:#182031; --line:#232d42;
+  --ink:#e8edf7; --mut:#8d9ab4;
+  --crown:#d9a441; --walk:#79bcdd; --hot:#c8553d; --ok:#5fa87a;
+  --slot:#0e1420;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  -webkit-tap-highlight-color:transparent; overscroll-behavior:none;
+}
+#app{display:flex;flex-direction:column;height:100%;max-width:560px;margin:0 auto}
+
+/* ── шапка ─────────────────────────────────────────────────────────────── */
+.bar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);
+  border-bottom:1px solid var(--line);flex:0 0 auto}
+.bar .who{font-weight:600;letter-spacing:.02em}
+.bar .sp{flex:1}
+.pips{display:flex;gap:4px}
+.pip{width:9px;height:9px;border-radius:50%;background:#2a3448}
+.pip.on{background:var(--crown)}
+.pip.foe.on{background:var(--walk)}
+.rnd{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+
+/* ── стол ──────────────────────────────────────────────────────────────── */
+.table{flex:1 1 auto;overflow-y:auto;padding:6px 8px 0}
+.side{display:flex;flex-direction:column;gap:5px}
+.tot{display:flex;align-items:center;gap:8px;padding:2px 4px}
+.tot b{font-size:22px;font-variant-numeric:tabular-nums}
+.tot .nm{color:var(--mut);font-size:12px}
+.tot.you b{color:var(--crown)} .tot.foe b{color:var(--walk)}
+.tot .pass{font-size:11px;color:var(--hot);border:1px solid var(--hot);
+  border-radius:4px;padding:1px 5px}
+
+.row{display:flex;align-items:stretch;gap:6px;background:var(--slot);
+  border:1px solid var(--line);border-radius:8px;padding:5px;min-height:62px}
+.row.drop{border-color:var(--crown);background:#161f16}
+.row .lbl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;
+  color:var(--mut);text-transform:uppercase;letter-spacing:.12em;flex:0 0 12px;
+  display:flex;align-items:center;justify-content:center}
+.row .cards{display:flex;gap:5px;flex:1;overflow-x:auto}
+.row.wx{border-color:#3a4a63;background:#0d1622}
+.wicon{position:absolute;top:3px;right:5px;font-size:10px;color:var(--walk)}
+
+.c{position:relative;flex:0 0 46px;height:56px;border-radius:7px;
+  background:linear-gradient(180deg,var(--panel2),#0f1522);
+  border:1px solid var(--line);padding:3px;display:flex;flex-direction:column;
+  justify-content:space-between;cursor:pointer}
+.c .nm{font-size:8.5px;line-height:1.15;color:var(--ink);overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.c .pw{align-self:flex-end;font-size:15px;font-weight:700;
+  font-variant-numeric:tabular-nums}
+.c.you{border-color:#3a3220}
+.c.you .pw{color:var(--crown)}
+.c.foe .pw{color:var(--walk)}
+.c.gen{border-color:var(--crown);box-shadow:inset 0 0 0 1px rgba(217,164,65,.25)}
+.c.buff .pw{color:var(--ok)} .c.nerf .pw{color:var(--hot)}
+
+/* ── рука ──────────────────────────────────────────────────────────────── */
+.hand{flex:0 0 auto;background:var(--panel);border-top:1px solid var(--line);
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.hcards{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.h{flex:0 0 62px;height:84px;border-radius:8px;padding:5px;cursor:pointer;
+  background:linear-gradient(180deg,var(--panel2),#0f1522);border:1px solid var(--line);
+  display:flex;flex-direction:column;justify-content:space-between}
+.h.sel{border-color:var(--crown);transform:translateY(-6px);
+  box-shadow:0 4px 14px rgba(217,164,65,.2)}
+.h.mul{border-color:var(--hot);opacity:.75}
+.h .nm{font-size:9.5px;line-height:1.2;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.h .ft{display:flex;justify-content:space-between;align-items:flex-end}
+.h .kd{font-size:8px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.h .pw{font-size:17px;font-weight:700;color:var(--crown);
+  font-variant-numeric:tabular-nums}
+
+.acts{display:flex;gap:6px;margin-top:6px}
+button{font:inherit;color:var(--ink);background:var(--panel2);cursor:pointer;
+  border:1px solid var(--line);border-radius:8px;padding:9px 12px;flex:1}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--crown);color:#171100;border-color:var(--crown);font-weight:600}
+button.ghost{flex:0 0 auto}
+
+/* ── подсказка и итог ──────────────────────────────────────────────────── */
+.hint{padding:5px 10px;font-size:12px;color:var(--mut);min-height:22px;
+  display:flex;align-items:center;gap:6px}
+.hint b{color:var(--ink);font-weight:600}
+.log{padding:0 12px 8px;font-size:11px;color:var(--mut)}
+.log div{padding:1px 0;border-top:1px solid #161d2c}
+
+.veil{position:fixed;inset:0;background:rgba(6,9,14,.92);display:flex;
+  align-items:center;justify-content:center;padding:20px;z-index:50}
+.veil .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:20px;max-width:340px;width:100%;text-align:center}
+.veil h2{margin:0 0 6px;font-size:19px}
+.veil p{margin:0 0 14px;color:var(--mut);font-size:13px}
+.veil .row2{display:flex;gap:8px}
+.hidden{display:none!important}
+
+/* Знак карты: временное лицо, пока не нарисованы арты. */
+.med{display:inline-flex;align-items:center;justify-content:center;
+  border-radius:50%;font-weight:700;letter-spacing:.02em;
+  background:var(--mc,#2a3448);color:#0c1119;flex:0 0 auto}
+.med[data-line="ближний"]{--mc:#c98f4a}
+.med[data-line="дальний"]{--mc:#6fae9a}
+.med[data-line="осадная"]{--mc:#9b7fd0}
+.med[data-line="любая"]{--mc:#d9a441}
+.med[data-line=""]{--mc:#5c6b88}
+/* На столе и в руке медальон висит углом и не отнимает высоту у названия. */
+.c .med,.h .med{position:absolute;top:3px;right:3px;width:15px;height:15px;font-size:7.5px}
+.h{position:relative}
+.cc .med{width:22px;height:22px;font-size:9px}
+.med.big{width:38px;height:38px;font-size:14px;margin:0 auto 3px}
+
+/* ── конструктор колоды ────────────────────────────────────────────────── */
+#build{position:fixed;inset:0;background:var(--bg);z-index:60;display:flex;
+  flex-direction:column;max-width:560px;margin:0 auto}
+#build .top{display:flex;align-items:center;gap:8px;padding:10px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+#build .top b{font-size:16px;flex:1}
+#build .cnt{font-variant-numeric:tabular-nums;color:var(--mut);font-size:12px}
+#build .cnt.bad{color:var(--hot)} #build .cnt.good{color:var(--ok)}
+#build .list{flex:1;overflow-y:auto;padding:8px 12px 12px}
+#build h4{margin:14px 0 6px;font-size:11px;color:var(--mut);
+  text-transform:uppercase;letter-spacing:.1em}
+.brow{display:flex;align-items:center;gap:10px;padding:7px 0;
+  border-top:1px solid #161d2c}
+.brow .info{flex:1;min-width:0}
+.brow .t{font-size:13px}
+.brow .d{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.brow .p{font-size:15px;font-weight:700;color:var(--crown);
+  font-variant-numeric:tabular-nums;min-width:22px;text-align:right}
+.step{display:flex;align-items:center;gap:6px}
+.step button{flex:0 0 30px;padding:5px 0;text-align:center;border-radius:6px}
+.step span{min-width:16px;text-align:center;font-variant-numeric:tabular-nums}
+#build .bot{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:var(--panel);border-top:1px solid var(--line)}
+
+/* ── коллекция ─────────────────────────────────────────────────────────── */
+#coll{position:fixed;inset:0;background:var(--bg);z-index:60;display:flex;
+  flex-direction:column;max-width:560px;margin:0 auto}
+#coll .top{display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+#coll .top b{font-size:16px;flex:1}
+#coll .dust{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+#coll .list{flex:1;overflow-y:auto;padding:10px 12px 14px}
+#coll h4{margin:14px 0 8px;font-size:11px;color:var(--mut);
+  text-transform:uppercase;letter-spacing:.1em}
+.pack{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #161d2c}
+.pack .info{flex:1;min-width:0}
+.pack .t{font-size:13px}
+.pack .d{font-size:11px;color:var(--mut)}
+.pack button{flex:0 0 auto;padding:7px 12px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:7px}
+.cc{border-radius:8px;padding:6px;cursor:pointer;min-width:0;
+  background:linear-gradient(180deg,var(--panel2),#0f1522);
+  border:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+.cc.sel{outline:2px solid var(--crown);outline-offset:-2px}
+.cc .n{font-size:10px;line-height:1.2;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cc .r{display:flex;justify-content:space-between;align-items:center}
+.cc .tg{font-size:9px;text-transform:uppercase;letter-spacing:.05em}
+.cc .pw{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.cc .no{font-size:9px;color:var(--mut);font-variant-numeric:tabular-nums}
+.t0{--tc:#8d9ab4} .t1{--tc:#5fa87a} .t2{--tc:#4a8fd0}
+.t3{--tc:#9b6fd0} .t4{--tc:#e08a3c}
+.cc .tg,.cc .pw{color:var(--tc)}
+.cc{border-color:color-mix(in srgb,var(--tc) 40%,var(--line))}
+
+/* ── общая панель списков ──────────────────────────────────────────────── */
+#panel{position:fixed;inset:0;background:var(--bg);z-index:62;display:flex;
+  flex-direction:column;max-width:560px;margin:0 auto}
+#panel .top{display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+#panel .top b{font-size:16px;flex:1}
+#panel .dust{font-size:12px;color:var(--mut)}
+#panel .list{flex:1;overflow-y:auto;padding:10px 12px 14px}
+#panel h4{margin:14px 0 8px;font-size:11px;color:var(--mut);
+  text-transform:uppercase;letter-spacing:.1em}
+#panel .bot{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:var(--panel);border-top:1px solid var(--line)}
+.prow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #161d2c}
+.prow .info{flex:1;min-width:0}
+.prow .t{font-size:13px}
+.prow .d{font-size:11px;color:var(--mut)}
+.prow .n{font-variant-numeric:tabular-nums;font-weight:700;color:var(--crown)}
+.prow button{flex:0 0 auto;padding:6px 10px}
+.win{color:var(--ok)} .lose{color:var(--hot)}
+
+/* ── вскрытие пака ─────────────────────────────────────────────────────── */
+#open{position:fixed;inset:0;background:#070a10;z-index:70;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+#open .say{position:absolute;top:14%;left:0;right:0;text-align:center;
+  font-size:17px;color:var(--mut);letter-spacing:.02em;transition:opacity .3s}
+#envelope{width:210px;height:270px;border-radius:10px 10px 4px 4px;
+  margin-bottom:-70px;touch-action:none;cursor:grab;position:relative;
+  background:linear-gradient(160deg,#e8b64a,#d07a2e 60%,#b8541f);
+  box-shadow:0 -8px 30px rgba(216,138,60,.25);
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px}
+#envelope .lbl{font-size:13px;font-weight:700;color:#5a2a08;
+  text-transform:uppercase;letter-spacing:.12em}
+#envelope .crest{font-size:44px;line-height:1}
+#envelope.torn{transition:transform .45s cubic-bezier(.4,0,.6,1),opacity .45s}
+/* Раскладка карты идёт инлайновым стилем, поэтому переворот вынесен во
+   внутренний слой: иначе он просто перебивался бы позиционированием. */
+.flyer{position:absolute;left:50%;top:50%;width:104px;height:132px;margin:-66px 0 0 -52px;
+  perspective:700px;transition:transform .55s ease,opacity .3s}
+.flyer .inner{position:absolute;inset:0;transform-style:preserve-3d;
+  transition:transform .5s ease}
+.flyer.up .inner{transform:rotateY(180deg)}
+.flyer .face,.flyer .back{position:absolute;inset:0;border-radius:10px;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  display:flex;flex-direction:column;justify-content:space-between;padding:8px}
+.flyer .back{background:linear-gradient(150deg,#243149,#131b2a);
+  border:1px solid #2e3d59;align-items:center;justify-content:center;font-size:38px}
+.flyer .face{background:linear-gradient(180deg,var(--panel2),#0f1522);
+  border:1px solid var(--tc);transform:rotateY(180deg)}
+.flyer .face .n{font-size:11px;line-height:1.2}
+.flyer .face .pw{font-size:22px;font-weight:700;color:var(--tc);text-align:right}
+.flyer .face .tg{font-size:9px;text-transform:uppercase;color:var(--tc)}
+.flyer .face .no{font-size:9px;color:var(--mut)}
+#open .done{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom));
+  left:20px;right:20px;display:flex;gap:8px;opacity:0;pointer-events:none;
+  transition:opacity .3s}
+#open .done.on{opacity:1;pointer-events:auto}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <span class="who" id="foeName">Ходоки</span>
+    <span class="pips" id="foePips"></span>
+    <span class="sp"></span>
+    <span class="rnd" id="rnd">Раунд 1</span><span class="rnd" id="clock"></span>
+    <span class="sp"></span>
+    <span class="pips" id="youPips"></span>
+    <span class="who" id="youName">Crownville</span>
+  </div>
+
+  <div class="table" id="table">
+    <div class="tot foe"><b id="foeTot">0</b><span class="nm" id="foeInfo"></span>
+      <span class="pass hidden" id="foePass">пас</span></div>
+    <div class="side" id="foeBoard"></div>
+    <div class="hint" id="hint"></div>
+    <div class="side" id="youBoard"></div>
+    <div class="tot you"><b id="youTot">0</b><span class="nm" id="youInfo"></span>
+      <span class="pass hidden" id="youPass">пас</span></div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="hand">
+    <div class="hcards" id="hand"></div>
+    <div class="acts">
+      <button id="btnLeader">Способность лидера</button>
+      <button id="btnPass">Спасовать</button>
+      <button id="btnMul" class="primary hidden">Оставить руку</button>
+      <button id="btnResign" class="ghost hidden" title="Сдаться">Сдаться</button>
+    </div>
+  </div>
+</div>
+
+<div class="veil" id="veil">
+  <div class="box" id="veilBox"></div>
+</div>
+
+<div id="build" class="hidden">
+  <div class="top"><b id="buildTitle">Колода</b><span class="cnt" id="buildCnt"></span></div>
+  <div class="list" id="buildList"></div>
+  <div class="bot">
+    <button onclick="buildClose()">Назад</button>
+    <button class="primary" id="buildSave" onclick="buildSave()">Сохранить</button>
+  </div>
+</div>
+
+<div id="coll" class="hidden">
+  <div class="top"><b>Сундук</b><span class="dust" id="collDust"></span></div>
+  <div class="list" id="collList"></div>
+  <div class="bot" style="display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)">
+    <button onclick="collClose()">Назад</button>
+    <button onclick="swapOpen()">Обмен</button>
+    <button id="btnMerge" onclick="doMerge()">Слить</button>
+    <button id="btnBurn" onclick="doBurn()">Сжечь</button>
+  </div>
+</div>
+
+<div id="panel" class="hidden">
+  <div class="top"><b id="panelTitle">·</b><span class="dust" id="panelSub"></span></div>
+  <div class="list" id="panelList"></div>
+  <div class="bot">
+    <button onclick="panelClose()">Назад</button>
+    <button class="primary hidden" id="panelAct">·</button>
+  </div>
+</div>
+
+<div id="open" class="hidden">
+  <div class="say" id="openSay">Смахните, чтобы открыть</div>
+  <div id="envelope"><div class="crest">👑</div><div class="lbl" id="envLbl">Пак</div></div>
+  <div class="done" id="openDone">
+    <button onclick="openFinish()">Готово</button>
+    <button class="primary" onclick="openFinish(true)">Вся коллекция</button>
+  </div>
+</div>
+
+<script>
+const LINES = ['ближний','дальний','осадная'];
+const WEATHER = {'Метель':'ближний','Ледяной туман':'дальний','Град':'осадная'};
+const SIDE_NAME = {crown:'Crownville', walkers:'Ходоки'};
+const $ = (id) => document.getElementById(id);
+
+// Медальон карты: две буквы из названия. Это временное лицо вместо арта,
+// но, в отличие от эмодзи, оно рисуется на любом устройстве.
+function med(c, cls) {
+  const name = String(c.name || '').replace(/^Приказ:\s*/, '');
+  const w = name.split(/[\s-]+/).filter(Boolean);
+  let t = w.length > 1 ? (w[0][0] + w[1][0]) : name.slice(0, 2);
+  return '<span class="med ' + (cls || '') + '" data-line="' + (c.line || '') + '">'
+    + t.toUpperCase() + '</span>';
+}
+let S = null, MID = null, sel = null, mulSet = new Set(), busy = false;
+let poll = null, side = 'crown';
+
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { try { tg.ready(); tg.expand(); } catch(e){} }
+const INIT = (tg && tg.initData) || '';
+
+// ── язык интерфейса ──────────────────────────────────────────────────────
+let LANG = 'ru';
+try { LANG = localStorage.getItem('cc_lang') || ''; } catch (e) {}
+if (!LANG) {
+  const lc = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user
+    && tg.initDataUnsafe.user.language_code) || (navigator.language || 'ru');
+  LANG = /^(ru|be|uk|kk)/i.test(lc) ? 'ru' : 'en';
+}
+function setLang(l) {
+  try { localStorage.setItem('cc_lang', l); } catch (e) {}
+  location.reload();
+}
+window.setLang = setLang;
+
+const UI_EN = {
+  'Турнир Ходоков': 'Walkers Tournament',
+  'Ваш ход': 'Your turn', 'Ход соперника': 'Opponent is thinking',
+  'Спасовать': 'Pass', 'Сдаться': 'Resign', 'Оставить руку': 'Keep hand',
+  'Способность лидера': 'Leader ability', 'Лидер использован': 'Leader spent',
+  'Назад': 'Back', 'Сохранить': 'Save', 'Обмен': 'Trade', 'Слить': 'Fuse',
+  'Сжечь': 'Burn', 'Сундук': 'Chest', 'Магазин': 'Shop', 'Готово': 'Done',
+  'Вся коллекция': 'All my cards', 'Смахните, чтобы открыть': 'Swipe to open',
+  'Против бота': 'Against the bot', 'Найти соперника': 'Find an opponent',
+  'Играть с другом по коду': 'Play a friend by code', 'Собрать колоду': 'Build a deck',
+  'Сундук и паки': 'Chest and packs', 'Кошелёк и Гидры': 'Wallet and Hydras',
+  'Турнир': 'Tournament', 'Задания': 'Quests', 'Профиль и друзья': 'Profile and friends',
+  'Профиль': 'Profile', 'Ещё партия': 'One more', 'Победа': 'Victory',
+  'Поражение': 'Defeat', 'Ничья': 'Draw', 'пас': 'passed',
+  'Генералы': 'Generals', 'Юниты': 'Units', 'Спецкарты': 'Special cards',
+  'Приказы': 'Orders', 'Карты': 'Cards', 'Открыть': 'Open', 'Вскрыть': 'Open',
+  'Купить': 'Buy', 'Забрать': 'Claim', 'Открыть кошелёк': 'Open wallet',
+  'Скопировать адрес': 'Copy address', 'Закрыть': 'Close', 'Отменить': 'Cancel',
+  'Создать код': 'Create a code', 'Ввести код': 'Enter a code',
+  'Отправить ссылку': 'Send the link', 'Указать кошелёк': 'Set wallet',
+  'Перепроверить': 'Re-check', 'Позвать': 'Invite', 'Снять': 'Withdraw',
+  'Обменять': 'Trade', 'Выставить своё': 'Post an offer',
+  'Ищем соперника': 'Looking for an opponent', 'Игра с другом': 'Play a friend',
+  'Друзья': 'Friends', 'Последние партии': 'Recent games', 'Таблица': 'Standings',
+  'Призовой фонд': 'Prize pool', 'Счёт побед': 'Wins', 'Ваша ссылка': 'Your link',
+  'ближний': 'melee', 'дальний': 'ranged', 'осадная': 'siege', 'любая': 'any',
+  'генерал': 'general', 'приказ': 'order', 'погода': 'weather',
+  'магия': 'magic', 'артефакт': 'artifact',
+  'бесплатный': 'free', 'куплен': 'bought', 'раз в сутки': 'once a day',
+  'получено': 'claimed', 'вы не участвуете': 'you are not in',
+  'вы в турнире': 'you are in',
+  'обновляются каждый день': 'reset every day',
+  'равное на равное, один уровень': 'equal for equal, same grade',
+  'Нераспечатанные паки': 'Unopened packs',
+  'Партий пока не было.': 'No games yet.',
+  'Предложений пока нет.': 'No offers yet.',
+  'Пока никто не сыграл.': 'Nobody has played yet.',
+  'Сезон пока не идёт.': 'No season is running.',
+  'с человеком': 'versus a player', 'с ботом': 'versus the bot',
+  'открытая лига': 'open league', 'лига NFT': 'NFT league',
+  'Кошелёк не привязан, вы играете в открытой лиге.':
+    'No wallet linked, so you play in the open league.',
+  'Можно заменить до двух карт: нажмите на них':
+    'You may swap up to two cards: tap them',
+  'Сейчас ходит соперник': 'It is the opponent turn',
+  'Куда выложить': 'Where to place', 'Сюда нельзя': 'Not here',
+  'нет связи с сервером': 'no connection to the server',
+  'Колода сохранена': 'Deck saved',
+  'Пак лежит в сундуке, вскройте когда захотите':
+    'The pack is in your chest, open it whenever you like',
+};
+
+// Строки с числами: переводим по образцу.
+const RE_EN = [
+  [/^колода (\d+) · рука (\d+)$/, function (m) { return 'deck ' + m[1] + ' · hand ' + m[2]; }],
+  [/^Раунд (\d+)$/, function (m) { return 'Round ' + m[1]; }],
+  [/^(\d+) из (\d+)–(\d+) · генералов (\d+) из (\d+)$/, function (m) {
+    return m[1] + ' of ' + m[2] + '–' + m[3] + ' · generals ' + m[4] + ' of ' + m[5]; }],
+  [/^пыли (\d+) · карт (\d+) · видов (\d+) из (\d+)$/, function (m) {
+    return 'dust ' + m[1] + ' · cards ' + m[2] + ' · kinds ' + m[3] + ' of ' + m[4]; }],
+  [/^Нераспечатанные паки · (\d+)$/, function (m) { return 'Unopened packs · ' + m[1]; }],
+  [/^Карты · выбрано (\d+)$/i, function (m) { return 'Cards · selected ' + m[1]; }],
+  [/^Слить за (\d+)$/, function (m) { return 'Fuse for ' + m[1]; }],
+  [/^Сжечь (\d+) на (\d+)$/, function (m) { return 'Burn ' + m[1] + ' for ' + m[2]; }],
+  [/^Ваш счёт: (\d+) побед из (\d+) партий\.$/, function (m) {
+    return 'Your record: ' + m[1] + ' wins in ' + m[2] + ' games.'; }],
+  [/^в сундуке (\d+)(.*)$/, function (m) { return 'in chest ' + m[1] + m[2]; }],
+  [/^(\d+) ч (\d+) мин$/, function (m) { return m[1] + ' h ' + m[2] + ' min'; }],
+  [/^(\d+) мин$/, function (m) { return m[1] + ' min'; }],
+  [/^Вход за ([\d.]+) GRAM$/, function (m) { return 'Enter for ' + m[1] + ' GRAM'; }],
+  [/^вы в турнире, место (\d+)$/, function (m) { return 'you are in, place ' + m[1]; }],
+  [/^осталось (\d+) д (\d+) ч$/, function (m) { return m[1] + 'd ' + m[2] + 'h left'; }],
+  [/^осталось (\d+) ч$/, function (m) { return m[1] + 'h left'; }],
+  [/^побед (\d+) из (\d+)$/, function (m) { return m[1] + ' wins of ' + m[2]; }],
+  [/^раунды (.+) · очки (.+)$/, function (m) { return 'rounds ' + m[1] + ' · score ' + m[2]; }],
+  [/^Получено (\d+) пыли$/, function (m) { return 'Got ' + m[1] + ' dust'; }],
+];
+
+const TIER_RU = ['серая', 'зелёная', 'синяя', 'фиолетовая', 'оранжевая'];
+
+function trOne(t) {
+  const k = t.trim();
+  if (!k) return null;
+  if (UI_EN[k]) return t.replace(k, UI_EN[k]);
+  if (POOL && POOL.en) {
+    const c = POOL.en.cards[k];
+    if (c) return t.replace(k, c.name);
+    const i = TIER_RU.indexOf(k.toLowerCase());
+    if (i >= 0) return t.replace(k, POOL.en.tiers[i]);
+    if (POOL.en.packs[k]) return t.replace(k, POOL.en.packs[k]);
+  }
+  for (let j = 0; j < RE_EN.length; j++) {
+    const m = k.match(RE_EN[j][0]);
+    if (m) return t.replace(k, RE_EN[j][1](m));
+  }
+  return null;
+}
+
+// Проходим по готовому экрану и подменяем текст: перевод не зависит от того,
+// где именно строка была собрана.
+function localize(root) {
+  if (LANG !== 'en' || !root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const todo = [];
+  while (w.nextNode()) todo.push(w.currentNode);
+  for (const n of todo) {
+    const out = trOne(n.nodeValue);
+    if (out !== null) n.nodeValue = out;
+  }
+}
+
+// Описание карты длинное, в словарь не помещается: берём из данных игры.
+function cardText(c) {
+  if (LANG === 'en' && POOL && POOL.en && POOL.en.cards[c.name]) {
+    return POOL.en.cards[c.name].text;
+  }
+  return c.text || '';
+}
+
+// ── журнал партии ────────────────────────────────────────────────────────
+// Сервер шлёт события, а не готовые фразы: так они переводятся и, главное,
+// показываются правильно каждому игроку. Раньше обоим писалось «Вы выложили».
+const LOG_RU = {
+  play: function (e) { return (e.mine ? 'Вы выложили: ' : 'Соперник выложил: ') + e.card; },
+  pass: function (e) { return e.mine ? 'Вы спасовали' : 'Соперник спасовал'; },
+  round: function (e) {
+    return (e.mine ? 'Раунд за вами: ' : 'Раунд за соперником: ') + e.a + ' против ' + e.b; },
+  roundTie: function (e) { return 'Ничья в раунде: ' + e.a; },
+  byScore: function (e) { return 'Раунды поровну, решает сумма очков: ' + e.a + ' против ' + e.b; },
+  match: function (e) {
+    return e.k == null ? 'Ничья' : e.mine ? 'Матч ваш' : 'Матч за соперником'; },
+  newRound: function (e) { return 'Раунд ' + e.n; },
+  shade: function () { return 'Тень стужи пала: все Упыри получили +1'; },
+  snipe: function (e) { return 'Арбалетчик снял 1 силу: ' + e.card; },
+  charge: function (e) { return 'Конница снесла 2 силы: ' + e.card; },
+  herald: function () { return 'Вестник холода ослабил линию врага'; },
+  double: function (e) { return 'Supreme Commander удвоил: ' + e.card; },
+  raiseGhoul: function () { return 'Тёмный Жрец поднял Упыря'; },
+  seer: function () { return 'Ледяной Провидец подтасовал колоду'; },
+  storm: function (e) { return 'Страж Бури бесплатно вызвал: ' + e.card; },
+  horn: function (e) { return 'Горн сбора удвоил линию ' + e.line; },
+  pyre: function (e) { return 'Костёр приказов сжёг сильнейших (' + e.n + ')'; },
+  banner: function (e) { return 'Знамя поднято на линии ' + e.line; },
+  heart: function (e) { return 'Сердце Гидры вернуло в руку: ' + e.card; },
+  kingBack: function (e) { return 'Король Crownville вернул в строй: ' + e.card; },
+  kingRaise: function (e) { return 'Король Ночи поднял павшего как Упыря: ' + e.card; },
+  timeoutPass: function (e) {
+    return e.mine ? 'Ваше время вышло: засчитан пас' : 'Время соперника вышло: пас'; },
+  timeoutLoss: function (e) {
+    return e.mine ? 'Вам засчитано поражение за простой' : 'Сопернику засчитано поражение'; },
+  resign: function (e) { return e.mine ? 'Вы сдались' : 'Соперник сдался'; },
+};
+
+const LOG_EN = {
+  play: function (e, n) { return (e.mine ? 'You played: ' : 'Opponent played: ') + n; },
+  pass: function (e) { return e.mine ? 'You passed' : 'Opponent passed'; },
+  round: function (e) {
+    return (e.mine ? 'Round to you: ' : 'Round to opponent: ') + e.a + ' vs ' + e.b; },
+  roundTie: function (e) { return 'Round tied: ' + e.a; },
+  byScore: function (e) { return 'Rounds level, total score decides: ' + e.a + ' vs ' + e.b; },
+  match: function (e) { return e.k == null ? 'Draw' : e.mine ? 'Match is yours' : 'Match lost'; },
+  newRound: function (e) { return 'Round ' + e.n; },
+  shade: function () { return 'Chill Shade fell: every Ghoul got +1'; },
+  snipe: function (e, n) { return 'Crossbowman took 1 power from ' + n; },
+  charge: function (e, n) { return 'Cavalry took 2 power from ' + n; },
+  herald: function () { return 'Herald of Cold weakened the enemy line'; },
+  double: function (e, n) { return 'Supreme Commander doubled ' + n; },
+  raiseGhoul: function () { return 'Dark Priest raised a Ghoul'; },
+  seer: function () { return 'Ice Seer stacked the deck'; },
+  storm: function (e, n) { return 'Storm Warden cast ' + n + ' for free'; },
+  horn: function (e) { return 'Rally Horn doubled the ' + e.line + ' line'; },
+  pyre: function (e) { return 'Pyre of Orders burned the strongest (' + e.n + ')'; },
+  banner: function (e) { return 'Banner raised on the ' + e.line + ' line'; },
+  heart: function (e, n) { return 'Heart of Hydra returned ' + n + ' to hand'; },
+  kingBack: function (e, n) { return 'King of Crownville brought back ' + n; },
+  kingRaise: function (e, n) { return 'Night King raised ' + n + ' as a Ghoul'; },
+  timeoutPass: function (e) {
+    return e.mine ? 'Your time ran out: pass' : 'Opponent ran out of time: pass'; },
+  timeoutLoss: function (e) { return e.mine ? 'You lost on time' : 'Opponent lost on time'; },
+  resign: function (e) { return e.mine ? 'You resigned' : 'Opponent resigned'; },
+};
+
+function logLine(e) {
+  if (typeof e === 'string') return e;      // записи из партий до этого обновления
+  if (LANG === 'en') {
+    const f = LOG_EN[e.t];
+    if (!f) return '';
+    const n = e.card && POOL && POOL.en && POOL.en.cards[e.card]
+      ? POOL.en.cards[e.card].name : e.card;
+    const line = e.line && POOL && POOL.en ? (POOL.en.lines[e.line] || e.line) : e.line;
+    const ee = Object.assign({}, e, { line: line });
+    return f(ee, n);
+  }
+  const f = LOG_RU[e.t];
+  return f ? f(e) : '';
+}
+
+
+// Гостевой ключ нужен только столу против бота: он опознаёт игрока, когда
+// Телеграма нет, например когда страницу открыли прямо в браузере.
+let GUEST = '';
+try {
+  GUEST = localStorage.getItem('cc_guest') || '';
+  if (!GUEST) { GUEST = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem('cc_guest', GUEST); }
+} catch (e) { GUEST = Math.random().toString(36).slice(2); }
+
+// Опрос не должен глотать нажатия игрока, поэтому он просто пропускает такт,
+// если в этот момент уходит настоящее действие.
+async function api(path, body, isPoll) {
+  if (busy) return null;
+  if (!isPoll) busy = true;
+  try {
+    const r = await fetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: {'Content-Type':'application/json','X-Tg-Init':INIT,'X-Guest':GUEST},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const j = await r.json();
+    if (j.error) { toast(j.error); return null; }
+    return j;
+  } catch (e) { if (!isPoll) toast('нет связи с сервером'); return null; }
+  finally { if (!isPoll) busy = false; }
+}
+
+function toast(t) { $('hint').innerHTML = '<b>' + t + '</b>'; localize($('hint')); }
+
+// ── отрисовка ────────────────────────────────────────────────────────────
+function cardEl(c, who) {
+  const d = document.createElement('div');
+  d.className = 'c ' + who + (c.kind === 'general' ? ' gen' : '')
+    + (c.power > c.base ? ' buff' : c.power < c.base ? ' nerf' : '');
+  d.innerHTML = med(c) + '<div class="nm">' + c.name + '</div>'
+    + '<div class="pw">' + c.power + '</div>';
+  d.title = c.text || '';
+  return d;
+}
+
+function boardEl(host, board, who, clickable) {
+  host.innerHTML = '';
+  for (const l of LINES) {
+    const row = document.createElement('div');
+    row.className = 'row' + (S.weather[l] ? ' wx' : '');
+    if (clickable && sel && canPlace(sel, l)) row.classList.add('drop');
+    row.innerHTML = '<div class="lbl">' + l.slice(0,4) + '</div>';
+    const cs = document.createElement('div');
+    cs.className = 'cards';
+    for (const c of board[l]) cs.appendChild(cardEl(c, who));
+    row.appendChild(cs);
+    if (clickable) row.onclick = () => onLine(l);
+    host.appendChild(row);
+  }
+}
+
+function canPlace(c, line) {
+  if (c.kind === 'unit' || c.kind === 'general') {
+    if (c.line !== 'любая' && c.line !== line) return false;
+    return S.you.board[line].length < 6;
+  }
+  // Горн сбора и Знамя выбирают линию, остальные спецкарты кладутся сразу.
+  return c.name === 'Горн сбора' || c.name === 'Знамя Crownville';
+}
+
+function render() {
+  $('rnd').textContent = 'Раунд ' + S.round;
+  $('clock').textContent = S.secondsLeft != null && !S.over
+    ? (S.yourTurn ? 'ваш ход ' : 'ход ') + S.secondsLeft + ' с' : '';
+  $('youName').textContent = SIDE_NAME[S.you.side];
+  $('foeName').textContent = SIDE_NAME[S.foe.side]
+    + (S.pvp && S.foeName ? ' · ' + S.foeName : '');
+  $('btnResign').classList.toggle('hidden', !S.pvp || S.over);
+  const pips = (host, n, cls) => {
+    host.innerHTML = '';
+    for (let i = 0; i < 2; i++) {
+      const p = document.createElement('span');
+      p.className = 'pip ' + cls + (i < n ? ' on' : '');
+      host.appendChild(p);
+    }
+  };
+  // Счёт раундов приходит по местам за столом, а игрок может сидеть на месте «b».
+  const foeSeat = S.seat === 'a' ? 'b' : 'a';
+  pips($('youPips'), S.wins[S.seat], '');
+  pips($('foePips'), S.wins[foeSeat], 'foe');
+  $('youTot').textContent = S.you.total;
+  $('foeTot').textContent = S.foe.total;
+  $('youInfo').textContent = 'колода ' + S.you.deck + ' · рука ' + S.you.hand.length;
+  $('foeInfo').textContent = 'колода ' + S.foe.deck + ' · рука ' + S.foe.hand
+    + (S.you.peek ? ' · видно: ' + S.you.peek.name : '');
+  $('youPass').classList.toggle('hidden', !S.you.passed);
+  $('foePass').classList.toggle('hidden', !S.foe.passed);
+
+  boardEl($('foeBoard'), S.foe.board, 'foe', false);
+  boardEl($('youBoard'), S.you.board, 'you', true);
+
+  const mul = S.phase === 'mulligan';
+  $('btnMul').classList.toggle('hidden', !mul);
+  $('btnPass').classList.toggle('hidden', mul);
+  $('btnLeader').classList.toggle('hidden', mul);
+  $('btnLeader').disabled = !S.yourTurn || S.you.leaderUsed;
+  $('btnLeader').textContent = S.you.leaderUsed ? 'Лидер использован' : S.you.leader.name;
+  $('btnPass').disabled = !S.yourTurn;
+  $('btnMul').textContent = mulSet.size ? 'Поменять ' + mulSet.size : 'Оставить руку';
+
+  const hand = $('hand');
+  hand.innerHTML = '';
+  for (const c of S.you.hand) {
+    const d = document.createElement('div');
+    d.className = 'h' + (sel && sel.uid === c.uid ? ' sel' : '')
+      + (mulSet.has(c.uid) ? ' mul' : '');
+    // Спецкарты уже приходят с русским типом: погода, магия, артефакт.
+    const kind = c.kind === 'general' ? 'генерал' : c.kind === 'unit' ? c.line
+      : c.kind === 'order' ? 'приказ' : c.kind;
+    d.innerHTML = med(c) + '<div class="nm">' + c.name + '</div><div class="ft">'
+      + '<span class="kd">' + kind + '</span>'
+      + (c.kind === 'unit' || c.kind === 'general' ? '<span class="pw">' + c.power + '</span>' : '')
+      + '</div>';
+    d.onclick = () => onCard(c);
+    hand.appendChild(d);
+  }
+
+  $('log').innerHTML = S.log.slice(-4).reverse()
+    .map((l) => logLine(l)).filter(Boolean)
+    .map((t) => '<div>' + t + '</div>').join('');
+
+  if (!mul && !S.over) {
+    if (sel) toast('Куда выложить «' + sel.name + '»?');
+    else if (S.yourTurn) $('hint').textContent = 'Ваш ход';
+    else $('hint').textContent = 'Ход соперника';
+  }
+  if (mul) $('hint').textContent = 'Можно заменить до двух карт: нажмите на них';
+  localize($('app'));
+  if (S.over) finish();
+}
+
+// ── действия ─────────────────────────────────────────────────────────────
+function onCard(c) {
+  if (S.phase === 'mulligan') {
+    if (mulSet.has(c.uid)) mulSet.delete(c.uid);
+    else if (mulSet.size < S.you.mulliganLeft) mulSet.add(c.uid);
+    return render();
+  }
+  if (!S.yourTurn) return toast('Сейчас ходит соперник');
+  const board = c.kind === 'unit' || c.kind === 'general';
+  const picks = c.name === 'Горн сбора' || c.name === 'Знамя Crownville';
+  if (!board && !picks) return play({ type:'play', uid:c.uid });
+  if (board && c.line !== 'любая') return play({ type:'play', uid:c.uid, line:c.line });
+  sel = (sel && sel.uid === c.uid) ? null : c;
+  render();
+}
+
+function onLine(l) {
+  if (!sel) return;
+  if (!canPlace(sel, l)) return toast('Сюда нельзя');
+  const m = { type:'play', uid:sel.uid, line:l };
+  sel = null;
+  play(m);
+}
+
+async function play(m) {
+  const j = await api('/api/' + MID + '/move', m);
+  if (j) { S = j; render(); }
+}
+
+$('btnPass').onclick = () => { sel = null; play({ type:'pass' }); };
+$('btnLeader').onclick = () => { sel = null; play({ type:'leader' }); };
+$('btnMul').onclick = async () => {
+  const j = await api('/api/' + MID + '/mulligan', { uids: [...mulSet] });
+  mulSet.clear();
+  if (j) { S = j; render(); }
+};
+
+// ── экраны ───────────────────────────────────────────────────────────────
+function veil(html) { $('veilBox').innerHTML = html; $('veil').classList.remove('hidden');
+  localize($('veilBox')); }
+function hideVeil() { $('veil').classList.add('hidden'); }
+
+function finish() {
+  stopPoll();
+  const me = S.seat, foe = me === 'a' ? 'b' : 'a';
+  const w = S.winner;
+  veil('<h2>' + (w === me ? 'Победа' : w === foe ? 'Поражение' : 'Ничья') + '</h2>'
+    + '<p>Раунды ' + S.wins[me] + ':' + S.wins[foe] + '</p>'
+    + '<div class="row2"><button class="primary" onclick="menu()">Ещё партия</button></div>');
+}
+
+async function menu() {
+  stopPoll();
+  // Счёт побед в меню: без него PvP выглядит одноразовым развлечением.
+  const me = await api('/api/me');
+  const st = me && me.stats;
+  const line = st && st.games
+    ? '<p style="margin:0 0 10px">Ваш счёт: ' + st.wins + ' побед из ' + st.games + ' партий.</p>'
+    : '';
+  const pick = (s) => 'onclick="side=\'' + s + '\';menu2()"';
+  veil('<h2>Турнир Ходоков</h2>' + line + '<p>За кого играете? Правила и карты описаны на '
+    + '<a href="https://cards.crownville.online/" style="color:#d9a441">странице игры</a>.</p>'
+    + '<div class="row2"><button class="primary" ' + pick('crown') + '>Crownville</button>'
+    + '<button ' + pick('walkers') + '>Ходоки</button></div>');
+}
+
+function menu2() {
+  veil('<h2>' + SIDE_NAME[side] + '</h2><p>С кем играете?</p>'
+    + '<div class="row2"><button class="primary" onclick="start()">Против бота</button>'
+    + '<button onclick="queue()">Найти соперника</button></div>'
+    + '<p style="margin:10px 0 0"><button onclick="roomMenu()">Играть с другом по коду</button></p>'
+    + '<p style="margin:10px 0 0"><button onclick="buildOpen()">Собрать колоду</button></p>'
+    + '<p style="margin:10px 0 0"><button onclick="collOpen()">Сундук и паки</button></p>'
+    + '<p style="margin:10px 0 0"><button onclick="walletMenu()">Кошелёк и Гидры</button></p>'
+    + '<p style="margin:10px 0 0"><button onclick="seasonOpen()">Турнир</button>'
+    + '<button onclick="tasksOpen()" style="margin-left:8px">Задания</button></p>'
+    + '<p style="margin:10px 0 0"><button onclick="profileOpen()">Профиль и друзья</button></p>'
+    + '<p style="margin:10px 0 0;font-size:12px;color:var(--mut)">'
+    + (LANG === 'ru' ? '<a href="#" onclick="setLang(\'en\');return false" style="color:#d9a441">English</a>'
+      : '<a href="#" onclick="setLang(\'ru\');return false" style="color:#d9a441">Русский</a>')
+    + '</p>'
+    + '<p style="margin:10px 0 0"><button onclick="menu()">Назад</button></p>');
+}
+
+// ── игра с конкретным человеком ──────────────────────────────────────────
+function roomMenu() {
+  veil('<h2>Игра с другом</h2><p>Один создаёт код и присылает его второму. '
+    + 'Случайный подбор вас не сведёт, пока играющих мало.</p>'
+    + '<div class="row2"><button class="primary" onclick="roomCreate()">Создать код</button>'
+    + '<button onclick="roomJoin()">Ввести код</button></div>'
+    + '<p style="margin:10px 0 0"><button onclick="menu2()">Назад</button></p>');
+}
+
+async function roomCreate() {
+  const j = await api('/api/room/create', { side });
+  if (!j || !j.code) return roomMenu();
+  const link = 'https://t.me/CrownCardsTestBot?startapp=' + j.code;
+  veil('<h2>Код ' + j.code + '</h2><p>Отправьте другу код или ссылку. Как только он войдёт, '
+    + 'партия начнётся сама.</p>'
+    + '<div class="row2"><button class="primary" onclick="share(\'' + link + '\')">Отправить ссылку</button>'
+    + '<button onclick="cancelQueue()">Отменить</button></div>');
+  startQueuePoll();
+}
+
+function share(link) {
+  const text = 'Партия в Турнир Ходоков';
+  if (tg && tg.openTelegramLink) {
+    tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link)
+      + '&text=' + encodeURIComponent(text));
+    return;
+  }
+  try { navigator.clipboard.writeText(link); toast('Ссылка скопирована'); }
+  catch (e) { prompt('Скопируйте ссылку', link); }
+}
+
+async function roomJoin(code) {
+  const c = code || prompt('Введите код комнаты');
+  if (!c) return roomMenu();
+  const j = await api('/api/room/join', { code: c, side });
+  if (!j || !j.id) return roomMenu();
+  enter(j);
+}
+
+async function start() {
+  hideVeil();
+  sel = null; mulSet.clear();
+  const j = await api('/api/new', { side });
+  if (!j) return menu();
+  S = j; MID = j.id;
+  render();
+}
+
+// ── подбор соперника ─────────────────────────────────────────────────────
+function waiting(n) {
+  veil('<h2>Ищем соперника</h2><p>В очереди сейчас ' + n + '. '
+    + 'Как только кто-то встанет с той же кнопки, партия начнётся сама.</p>'
+    + '<div class="row2"><button onclick="cancelQueue()">Отменить</button></div>');
+}
+
+async function queue() {
+  const j = await api('/api/queue', { side });
+  if (!j) return menu2();
+  if (j.status === 'waiting') { waiting(j.inQueue); return startQueuePoll(); }
+  enter(j);
+}
+
+async function cancelQueue() {
+  stopPoll();
+  await api('/api/queue/leave', {});
+  menu();
+}
+
+function enter(j) {
+  stopPoll();
+  hideVeil();
+  sel = null; mulSet.clear();
+  S = j; MID = j.id;
+  render();
+  startTurnPoll();
+}
+
+function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
+
+function startQueuePoll() {
+  stopPoll();
+  poll = setInterval(async () => {
+    const j = await api('/api/queue/check', null, true);
+    if (!j) return;
+    if (j.id) return enter(j);
+    waiting(j.inQueue || 0);
+  }, 2500);
+}
+
+// В PvP ждать хода соперника приходится, поэтому спрашиваем сервер сами.
+function startTurnPoll() {
+  stopPoll();
+  if (!S || !S.pvp) return;
+  poll = setInterval(async () => {
+    if (!S || S.over) return stopPoll();
+    const j = await api('/api/' + MID, null, true);
+    if (j) { S = j; render(); }
+  }, 2000);
+}
+
+$('btnResign').onclick = async () => {
+  if (!confirm('Сдаться и засчитать поражение?')) return;
+  const j = await api('/api/' + MID + '/resign', {});
+  if (j) { S = j; render(); }
+};
+
+// ── конструктор колоды ───────────────────────────────────────────────────
+// Колода собирается из того, что реально лежит в сундуке: карта в колоде это
+// пара «имя + уровень», и больше, чем есть в коллекции, взять нельзя.
+let POOL = null, deck = new Map();
+
+async function loadPool() {
+  if (POOL) return POOL;
+  const j = await api('/api/meta/cards');
+  if (j) POOL = j;
+  return POOL;
+}
+
+const cardMeta = (name) => POOL.cards.find((x) => x.name === name);
+const dkey = (name, tier) => name + '|' + tier;
+
+function maxCopies(name) {
+  const c = cardMeta(name);
+  if (!c || c.kind !== 'unit') return 1;
+  return Math.min(POOL.rules.maxCopiesUnit, c.copies);
+}
+
+function deckSize() { let n = 0; for (const v of deck.values()) n += v; return n; }
+
+function inDeckByName(name) {
+  let n = 0;
+  for (const [k, v] of deck) if (k.slice(0, k.lastIndexOf('|')) === name) n += v;
+  return n;
+}
+
+function deckGenerals() {
+  let n = 0;
+  for (const [k, v] of deck) {
+    const c = cardMeta(k.slice(0, k.lastIndexOf('|')));
+    if (c && c.kind === 'general') n += v;
+  }
+  return n;
+}
+
+// Сколько таких карт лежит в сундуке.
+function ownedOf(name, tier) {
+  if (!COLL) return 0;
+  return COLL.cards.filter((x) => x.name === name && x.tier === tier).length;
+}
+
+async function buildOpen() {
+  hideVeil();
+  const p = await loadPool();
+  if (!p) return menu();
+  COLL = await api('/api/collection');
+  if (!COLL) return menu();
+  const me = await api('/api/me');
+  deck = new Map();
+  const saved = me && me.decks && me.decks[side];
+  if (saved && saved.length) {
+    for (const it of saved) {
+      const name = typeof it === 'string' ? it : it.name;
+      const tier = typeof it === 'string' ? 0 : (it.tier || 0);
+      deck.set(dkey(name, tier), (deck.get(dkey(name, tier)) || 0) + 1);
+    }
+  } else {
+    for (const [k, v] of defaultPick()) deck.set(k, v);
+  }
+  $('buildTitle').textContent = SIDE_NAME[side];
+  $('build').classList.remove('hidden');
+  buildRender();
+}
+
+// Стартовая раскладка: берём самые сильные из имеющихся, начиная с генералов.
+function defaultPick() {
+  const out = new Map();
+  const put = (name, tier, n) => {
+    if (n > 0) out.set(dkey(name, tier), n);
+  };
+  const mine = {};
+  for (const c of COLL.cards) {
+    if (c.side !== side && c.side !== 'any') continue;
+    if (c.kind === 'order') continue;
+    (mine[c.name] = mine[c.name] || []).push(c.tier);
+  }
+  let total = 0, gens = 0;
+  const names = Object.keys(mine).sort((a, b) => {
+    const ka = cardMeta(a), kb = cardMeta(b);
+    return (kb.kind === 'general') - (ka.kind === 'general');
+  });
+  for (const name of names) {
+    const c = cardMeta(name);
+    if (c.kind === 'general' && gens >= POOL.rules.generalsInDeck) continue;
+    const tiers = mine[name].sort((a, b) => b - a);
+    const take = Math.min(maxCopies(name), tiers.length,
+      POOL.rules.deckMax - total, c.kind === 'general' ? 1 : 99);
+    const byTier = {};
+    for (let i = 0; i < take; i++) byTier[tiers[i]] = (byTier[tiers[i]] || 0) + 1;
+    for (const [t, n] of Object.entries(byTier)) put(name, Number(t), n);
+    total += take;
+    if (c.kind === 'general') gens += take;
+    if (total >= POOL.rules.deckMax) break;
+  }
+  return out;
+}
+
+function buildRender() {
+  const size = deckSize(), gens = deckGenerals(), R = POOL.rules;
+  const ok = size >= R.deckMin && size <= R.deckMax && gens === R.generalsInDeck;
+  const cnt = $('buildCnt');
+  cnt.textContent = size + ' из ' + R.deckMin + '–' + R.deckMax
+    + ' · генералов ' + gens + ' из ' + R.generalsInDeck;
+  cnt.className = 'cnt ' + (ok ? 'good' : 'bad');
+  $('buildSave').disabled = !ok;
+
+  // Показываем только то, что есть в сундуке, сгруппированное по уровню.
+  const groups = [
+    ['Генералы', (c) => c.kind === 'general' && c.side === side],
+    ['Юниты', (c) => c.kind === 'unit' && c.side === side],
+    ['Спецкарты', (c) => c.side === 'any' && c.kind !== 'order'],
+    ['Приказы', (c) => c.kind === 'order'],
+  ];
+  const owned = new Map();
+  for (const c of COLL.cards) {
+    const k = dkey(c.name, c.tier);
+    if (!owned.has(k)) owned.set(k, { card: c, have: 0 });
+    owned.get(k).have++;
+  }
+
+  const host = $('buildList');
+  host.innerHTML = '';
+  setTimeout(() => localize($('build')), 0);
+  for (const [title, f] of groups) {
+    const items = [...owned.values()].filter((x) => f(x.card))
+      .sort((a, b) => (a.card.name < b.card.name ? -1 : a.card.name > b.card.name ? 1 : b.card.tier - a.card.tier));
+    if (!items.length) continue;
+    const h = document.createElement('h4');
+    h.textContent = title;
+    host.appendChild(h);
+    for (const { card, have } of items) {
+      const k = dkey(card.name, card.tier);
+      const n = deck.get(k) || 0;
+      const row = document.createElement('div');
+      row.className = 'brow t' + card.tier;
+      row.innerHTML = '<div class="info"><div class="t">' + card.name
+        + ' <span style="color:var(--tc);font-size:10px;text-transform:uppercase">'
+        + card.tierName + '</span></div>'
+        + '<div class="d">в сундуке ' + have + (card.line ? ' · ' + card.line : '')
+        + ' · ' + cardText(card) + '</div></div>'
+        + (card.power ? '<div class="p">' + card.power + '</div>' : '<div class="p"></div>');
+      const st = document.createElement('div');
+      st.className = 'step';
+      const minus = document.createElement('button');
+      minus.textContent = '−'; minus.disabled = n === 0;
+      minus.onclick = () => setCount(card, n - 1);
+      const num = document.createElement('span');
+      num.textContent = n;
+      const plus = document.createElement('button');
+      plus.textContent = '+';
+      plus.disabled = n >= have || inDeckByName(card.name) >= maxCopies(card.name)
+        || deckSize() >= R.deckMax;
+      plus.onclick = () => setCount(card, n + 1);
+      st.appendChild(minus); st.appendChild(num); st.appendChild(plus);
+      row.appendChild(st);
+      host.appendChild(row);
+    }
+  }
+}
+
+function setCount(card, n) {
+  const k = dkey(card.name, card.tier);
+  if (n <= 0) deck.delete(k);
+  else deck.set(k, Math.min(n, ownedOf(card.name, card.tier)));
+  buildRender();
+}
+
+async function buildSave() {
+  const cards = [];
+  for (const [k, v] of deck) {
+    const i = k.lastIndexOf('|');
+    for (let x = 0; x < v; x++) cards.push({ name: k.slice(0, i), tier: Number(k.slice(i + 1)) });
+  }
+  const j = await api('/api/deck', { side, cards });
+  if (!j) return;
+  buildClose();
+  toast('Колода сохранена: ' + j.size + ' карт');
+}
+
+function buildClose() { $('build').classList.add('hidden'); menu2(); }
+
+// ── коллекция ────────────────────────────────────────────────────────────
+let COLL = null, picked = new Set();
+
+async function collOpen() {
+  hideVeil();
+  const j = await api('/api/collection');
+  if (!j) return menu();
+  COLL = j; picked.clear();
+  $('coll').classList.remove('hidden');
+  collRender();
+}
+
+function collClose() { $('coll').classList.add('hidden'); menu(); }
+
+function freeIn(ms) {
+  if (ms <= 0) return null;
+  // Считаем сразу в минутах: иначе округление вверх внутри часа давало «23 ч 60 мин».
+  const total = Math.ceil(ms / 60000);
+  const h = Math.floor(total / 60), m = total % 60;
+  return h ? h + ' ч ' + m + ' мин' : m + ' мин';
+}
+
+function collRender() {
+  const c = COLL;
+  $('collDust').textContent = 'пыли ' + c.dust + ' · карт ' + c.total
+    + ' · видов ' + c.unique + ' из ' + c.poolSize;
+
+  const host = $('collList');
+  host.innerHTML = '';
+
+  // Нераспечатанное лежит сверху: это то, ради чего игрок сюда зашёл.
+  if (c.chest && c.chest.length) {
+    const h0 = document.createElement('h4');
+    h0.textContent = 'Нераспечатанные паки · ' + c.chest.length;
+    host.appendChild(h0);
+    for (const it of c.chest) {
+      const row = document.createElement('div');
+      row.className = 'pack';
+      row.innerHTML = '<div class="info"><div class="t">' + it.pack + '</div>'
+        + '<div class="d">' + (it.src === 'paid' ? 'куплен' : 'бесплатный') + '</div></div>';
+      const b = document.createElement('button');
+      b.className = 'primary';
+      b.textContent = 'Вскрыть';
+      b.onclick = () => chestOpen(it);
+      row.appendChild(b);
+      host.appendChild(row);
+    }
+  }
+
+  const h1 = document.createElement('h4');
+  h1.textContent = 'Магазин';
+  host.appendChild(h1);
+  for (const p of c.packs) {
+    const wait = p.cooldownH ? freeIn(c.freeAt - Date.now()) : null;
+    const row = document.createElement('div');
+    row.className = 'pack';
+    const price = p.priceGram ? p.priceGram + ' GRAM' : 'раз в сутки';
+    row.innerHTML = '<div class="info"><div class="t">' + p.name + ' · ' + price + '</div>'
+      + '<div class="d">' + p.cards + ' карты, одна гарантированно '
+      + c.tierNames[p.guarantee] + '</div></div>';
+    const b = document.createElement('button');
+    b.textContent = wait ? wait : (p.priceGram ? 'Купить' : 'Забрать');
+    b.disabled = !!wait;
+    b.onclick = () => (p.priceGram ? packBuy(p) : packFree());
+    row.appendChild(b);
+    host.appendChild(row);
+  }
+
+  const h = document.createElement('h4');
+  h.textContent = 'Карты · выбрано ' + picked.size;
+  host.appendChild(h);
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  for (const card of c.cards) {
+    const d = document.createElement('div');
+    d.className = 'cc t' + card.tier + (picked.has(card.id) ? ' sel' : '');
+    d.innerHTML = '<div class="r">' + med(card) + '<span class="tg">'
+      + card.tierName + '</span></div>'
+      + '<div class="n">' + card.name + '</div>'
+      + '<div class="r"><span class="no">#' + String(card.no).padStart(4, '0') + '</span>'
+      + '<span class="pw">' + (card.kind === 'unit' || card.kind === 'general' ? card.power : '') + '</span></div>';
+    d.onclick = () => {
+      if (picked.has(card.id)) picked.delete(card.id); else picked.add(card.id);
+      collRender();
+    };
+    grid.appendChild(d);
+  }
+  host.appendChild(grid);
+  localize($('coll'));
+
+  // Слияние возможно только для трёх одинаковых карт одного уровня.
+  const sel = c.cards.filter((x) => picked.has(x.id));
+  const same = sel.length === c.mergeNeed && sel.every((x) => x.name === sel[0].name
+    && x.tier === sel[0].tier) && sel[0].tier < c.tierNames.length - 1;
+  const cost = same ? c.mergeCost[sel[0].tier] : 0;
+  $('btnMerge').disabled = !same || c.dust < cost;
+  $('btnMerge').textContent = same ? 'Слить за ' + cost : 'Слить';
+  $('btnBurn').disabled = !sel.length;
+  $('btnBurn').textContent = sel.length
+    ? 'Сжечь ' + sel.length + ' на ' + sel.reduce((a, x) => a + c.burnTable[x.tier], 0)
+    : 'Сжечь';
+}
+
+async function doMerge() {
+  const j = await api('/api/collection/merge', { ids: [...picked] });
+  if (!j) return;
+  picked.clear();
+  COLL = await api('/api/collection');
+  collRender();
+  toast('Получилась карта: ' + j.card.name + ' (' + j.card.tierName + ')');
+}
+
+async function doBurn() {
+  const j = await api('/api/collection/burn', { ids: [...picked] });
+  if (!j) return;
+  picked.clear();
+  COLL = await api('/api/collection');
+  collRender();
+}
+
+// ── вскрытие пака смахиванием ────────────────────────────────────────────
+let openCards = null;
+
+async function packFree() {
+  const j = await api('/api/pack/free', {});
+  if (!j) return;
+  COLL = await api('/api/collection');
+  collRender();
+  toast('Пак лежит в сундуке, вскройте когда захотите');
+}
+
+async function chestOpen(item) {
+  const j = await api('/api/pack/open', { itemId: item.id });
+  if (!j) return;
+  showOpening(j.cards, item.pack);
+}
+
+function showOpening(cards, packName) {
+  openCards = cards;
+  $('envLbl').textContent = packName;
+  const env = $('envelope');
+  env.className = '';
+  env.style.transform = '';
+  env.style.opacity = '1';
+  $('openSay').style.opacity = '1';
+  $('openSay').textContent = 'Смахните, чтобы открыть';
+  $('openDone').classList.remove('on');
+  for (const f of document.querySelectorAll('.flyer')) f.remove();
+  $('open').classList.remove('hidden');
+  armSwipe();
+}
+
+// Пакет рвётся под пальцем, а не по кнопке: в этом вся ценность момента.
+function armSwipe() {
+  const env = $('envelope');
+  let y0 = null, torn = false;
+  const start = (e) => { y0 = (e.touches ? e.touches[0] : e).clientY; };
+  const moveH = (e) => {
+    if (y0 === null || torn) return;
+    const y = (e.touches ? e.touches[0] : e).clientY;
+    const d = y - y0;
+    if (d > 0) env.style.transform = 'translateY(' + Math.min(d, 160) + 'px) rotate('
+      + Math.min(d / 12, 14) + 'deg)';
+    if (d > 90) { torn = true; tear(); }
+    e.preventDefault();
+  };
+  const end = () => {
+    if (torn) return;
+    y0 = null;
+    env.style.transform = '';
+  };
+  for (const [ev, fn] of [['pointerdown', start], ['pointermove', moveH], ['pointerup', end],
+    ['touchstart', start], ['touchmove', moveH], ['touchend', end]]) {
+    env.addEventListener(ev, fn, { passive: false });
+  }
+  // Мышью на десктопе смахивать неудобно, поэтому клик тоже открывает.
+  env.addEventListener('click', () => { if (!torn) { torn = true; tear(); } });
+}
+
+function tear() {
+  const env = $('envelope');
+  env.classList.add('torn');
+  env.style.transform = 'translateY(280px) rotate(18deg)';
+  env.style.opacity = '0';
+  $('openSay').style.opacity = '0';
+  // Старшая карта показывается последней и медленнее остальных.
+  const order = [...openCards].sort((a, b) => a.tier - b.tier);
+  order.forEach((card, i) => {
+    setTimeout(() => flyOut(card, i, order.length), 260 + i * 420);
+  });
+  setTimeout(() => $('openDone').classList.add('on'), 300 + order.length * 420 + 900);
+}
+
+function flyOut(card, i, n) {
+  const host = $('open');
+  const f = document.createElement('div');
+  f.className = 'flyer t' + card.tier;
+  const spread = (i - (n - 1) / 2) * 108;
+  f.style.transform = 'translate(' + spread + 'px,-40px) rotate(' + (i - (n - 1) / 2) * 7 + 'deg)';
+  f.innerHTML = '<div class="inner"><div class="back">👑</div>'
+    + '<div class="face"><div>' + med(card, 'big')
+    + '<div class="n">' + card.name + '</div>'
+    + '<div class="tg">' + card.tierName + '</div></div>'
+    + '<div><div class="pw">' + (card.kind === 'unit' || card.kind === 'general' ? card.power : '·') + '</div>'
+    + '<div class="no">#' + String(card.no).padStart(4, '0') + '</div></div></div></div>';
+  host.appendChild(f);
+  const slow = i === n - 1 ? 620 : 300;
+  setTimeout(() => {
+    const inner = f.querySelector('.inner');
+    if (inner) inner.style.transitionDuration = (slow / 1000) + 's';
+    f.classList.add('up');
+  }, 240);
+}
+
+async function openFinish(toColl) {
+  $('open').classList.add('hidden');
+  COLL = await api('/api/collection');
+  picked.clear();
+  if (toColl) { $('coll').classList.remove('hidden'); }
+  collRender();
+}
+
+// ── покупка пака за GRAM ─────────────────────────────────────────────────
+// Товар выдаёт сервер по факту перевода в цепочке. Клиент только показывает
+// счёт и ждёт: нажатие «я оплатил» тут ничего не решает и его нет.
+let invPoll = null;
+
+async function packBuy(pack) {
+  const inv = await api('/api/pack/buy', { name: pack.name });
+  if (!inv) return;
+  showInvoice(inv);
+}
+
+function showInvoice(inv) {
+  $('coll').classList.add('hidden');
+  veil('<h2>' + inv.pack + '</h2>'
+    + '<p>Переведите <b>' + inv.gram + ' GRAM</b> и обязательно оставьте комментарий '
+    + '<b>' + inv.comment + '</b>. Без комментария платёж не опознается.</p>'
+    + '<p style="word-break:break-all;font-size:11px">' + inv.address + '</p>'
+    + '<div class="row2"><button class="primary" onclick="payOpen(\'' + inv.link + '\')">Открыть кошелёк</button>'
+    + '<button onclick="payCopy(\'' + inv.address + '\')">Скопировать адрес</button></div>'
+    + '<p style="margin:12px 0 0" id="invState">Ждём перевод. Пак придёт в сундук сам.</p>'
+    + '<p style="margin:10px 0 0"><button onclick="payStop()">Закрыть</button></p>');
+  clearInterval(invPoll);
+  invPoll = setInterval(async () => {
+    const st = await api('/api/pack/invoice/' + inv.id, null, true);
+    if (!st) return;
+    if (st.status === 'paid') {
+      clearInterval(invPoll); invPoll = null;
+      hideVeil();
+      COLL = await api('/api/collection');
+      $('coll').classList.remove('hidden');
+      collRender();
+      toast('Оплата получена, пак в сундуке');
+    } else if (st.status === 'short') {
+      const el = $('invState');
+      if (el) el.textContent = 'Пришло меньше нужного. Владельцу отправлено уведомление.';
+    }
+  }, 6000);
+}
+
+function payOpen(link) {
+  if (tg && tg.openLink) { try { tg.openLink(link); return; } catch (e) {} }
+  window.location.href = link;
+}
+
+function payCopy(addr) {
+  try { navigator.clipboard.writeText(addr); toast('Адрес скопирован'); }
+  catch (e) { prompt('Скопируйте адрес', addr); }
+}
+
+function payStop() {
+  clearInterval(invPoll); invPoll = null;
+  hideVeil();
+  $('coll').classList.remove('hidden');
+}
+
+// ── кошелёк и Гидры ──────────────────────────────────────────────────────
+async function walletMenu() {
+  const me = await api('/api/me');
+  if (!me) return;
+  const has = me.wallet
+    ? '<p>Кошелёк: <b style="word-break:break-all;font-size:11px">' + me.wallet + '</b><br>'
+      + 'Гидр закреплено: <b>' + me.nft + '</b> · лига: <b>'
+      + (me.league === 'nft' ? 'NFT' : 'открытая') + '</b></p>'
+    : '<p>Кошелёк не привязан, вы играете в открытой лиге.</p>';
+  const wx = me.nft >= 2
+    ? '<p>Иммунитет к погоде: <b>' + (me.wxImmune || 'не выбран') + '</b><br>'
+      + ['ближний', 'дальний', 'осадная'].map((l) =>
+        '<button style="margin:4px 4px 0 0;padding:5px 9px" onclick="wxPick('' + l + '')">'
+        + l + '</button>').join('') + '</p>'
+    : '';
+  veil('<h2>Кошелёк и Гидры</h2>' + has + wx
+    + '<p>Гидра-NFT проверяется тем же способом, что и в городе. Один NFT считается '
+    + 'за один аккаунт: если он уже закреплён за другим, здесь он не засчитается.</p>'
+    + '<div class="row2"><button class="primary" onclick="walletBind()">Указать кошелёк</button>'
+    + (me.wallet ? '<button onclick="walletRefresh()">Перепроверить</button>' : '')
+    + '</div><p style="margin:10px 0 0"><button onclick="menu()">Назад</button></p>');
+}
+
+async function walletBind() {
+  const a = prompt('Адрес вашего TON-кошелька');
+  if (!a) return walletMenu();
+  const r = await api('/api/wallet', { address: a.trim() });
+  if (!r) return walletMenu();
+  toast('Гидр засчитано: ' + r.hydras + (r.taken ? ' (занято другим аккаунтом: ' + r.taken + ')' : ''));
+  walletMenu();
+}
+
+async function walletRefresh() {
+  const r = await api('/api/wallet/refresh', {});
+  if (r) toast('Гидр засчитано: ' + r.hydras);
+  walletMenu();
+}
+
+// ── турнир, задания, профиль, обмен ──────────────────────────────────────
+function panel(title, sub, html, act) {
+  $('panelTitle').textContent = title;
+  $('panelSub').textContent = sub || '';
+  $('panelList').innerHTML = html;
+  const b = $('panelAct');
+  if (act) { b.classList.remove('hidden'); b.textContent = act.text; b.onclick = act.fn; }
+  else b.classList.add('hidden');
+  hideVeil();
+  $('panel').classList.remove('hidden');
+  localize($('panel'));
+}
+
+// Возвращаемся в меню игры, а не в самое начало: выбирать сторону заново
+// после каждого списка утомительно.
+function panelClose() { $('panel').classList.add('hidden'); menu2(); }
+
+const esc = (t) => String(t).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+
+function when(ms) {
+  const left = ms - Date.now();
+  if (left <= 0) return 'скоро закончится';
+  const d = Math.floor(left / 86400000), h = Math.floor((left % 86400000) / 3600000);
+  return d ? ('осталось ' + d + ' д ' + h + ' ч') : ('осталось ' + h + ' ч');
+}
+
+async function seasonOpen() {
+  const s = await api('/api/season');
+  if (!s) return;
+  if (!s.active) return panel('Турнир', '', '<p class="d">Сезон пока не идёт.</p>');
+  const rows = s.top.length
+    ? s.top.map((x, i) => '<div class="prow"><div class="info"><div class="t">'
+      + (i + 1) + '. ' + esc(x.name) + '</div><div class="d">побед ' + x.wins
+      + ' из ' + x.games + '</div></div><div class="n">' + x.points + '</div></div>').join('')
+    : '<p class="d">Пока никто не сыграл.</p>';
+  const head = '<div class="prow"><div class="info"><div class="t">Призовой фонд</div>'
+    + '<div class="d">' + when(s.endsAt) + ' · участников ' + s.players + '</div></div>'
+    + '<div class="n">' + s.pool + ' GRAM</div></div>'
+    + '<p class="d" style="margin:8px 0 0">Победа даёт ' + s.winPoints + ' очка, сыгранная партия '
+    + s.lossPoints + '. Фонд делится между первой тройкой как '
+    + s.prizes.join(' / ') + ' процентов. Очки идут только за партии между участниками.</p>'
+    + '<h4>Таблица</h4>' + rows;
+  panel('Турнир', s.joined ? ('вы в турнире' + (s.place ? ', место ' + s.place : '')) : 'вы не участвуете',
+    head, s.joined ? null : { text: 'Войти за ' + s.entryGram + ' GRAM', fn: seasonJoin });
+}
+
+async function seasonJoin() {
+  const inv = await api('/api/season/join', {});
+  if (!inv) return;
+  $('panel').classList.add('hidden');
+  showInvoice(inv);
+}
+
+async function tasksOpen() {
+  const j = await api('/api/tasks');
+  if (!j) return;
+  const rows = j.tasks.map((t) => '<div class="prow"><div class="info"><div class="t">'
+    + esc(t.title) + '</div><div class="d">' + t.done + ' из ' + t.need
+    + ' · награда ' + t.dust + ' пыли</div></div>'
+    + (t.claimed ? '<span class="d">получено</span>'
+      : t.ready ? '<button class="primary" onclick="taskClaim(\'' + t.id + '\')">Забрать</button>'
+        : '<span class="d">—</span>') + '</div>').join('');
+  panel('Задания', 'обновляются каждый день', rows);
+}
+
+async function taskClaim(id) {
+  const j = await api('/api/tasks/claim', { id });
+  if (j) toast('Получено ' + j.got + ' пыли');
+  tasksOpen();
+}
+
+async function profileOpen() {
+  const [me, hist, refs] = [await api('/api/me'), await api('/api/history'), await api('/api/refs')];
+  if (!me) return;
+  const h = (hist && hist.history) || [];
+  const rows = h.length ? h.map((x) => '<div class="prow"><div class="info"><div class="t '
+    + (x.won ? 'win' : x.draw ? '' : 'lose') + '">'
+    + (x.won ? 'Победа' : x.draw ? 'Ничья' : 'Поражение') + ' · ' + esc(x.foe) + '</div>'
+    + '<div class="d">' + (x.pvp ? 'с человеком' : 'с ботом') + ' · раунды ' + x.rounds
+    + ' · очки ' + x.score + '</div></div></div>').join('')
+    : '<p class="d">Партий пока не было.</p>';
+  const ref = refs && refs.tg
+    ? '<div class="prow"><div class="info"><div class="t">Ваша ссылка</div>'
+      + '<div class="d">приглашено ' + refs.invited + ' · за каждого ' + refs.dustPerInvite
+      + ' пыли, за первую покупку пак «' + refs.packPerPurchase + '»</div></div>'
+      + '<button onclick="share(\'' + (refs.link || '') + '\')">Позвать</button></div>'
+    : '<p class="d">Приглашать можно, только зайдя через Телеграм.</p>';
+  panel('Профиль', me.name + ' · ' + (me.league === 'nft' ? 'лига NFT' : 'открытая лига'),
+    '<div class="prow"><div class="info"><div class="t">Счёт побед</div>'
+    + '<div class="d">партий ' + me.stats.games + '</div></div>'
+    + '<div class="n">' + me.stats.wins + '</div></div>'
+    + '<h4>Друзья</h4>' + ref + '<h4>Последние партии</h4>' + rows);
+}
+
+// ── обмен картами ────────────────────────────────────────────────────────
+let swapGive = new Set(), swapWant = null;
+
+async function swapOpen() {
+  const [j, c] = [await api('/api/swap'), await api('/api/collection')];
+  if (!j) return;
+  COLL = c || COLL;
+  const rows = j.offers.length ? j.offers.map((o) => '<div class="prow"><div class="info">'
+    + '<div class="t">' + esc(o.name) + ' отдаёт ' + o.count + ' × '
+    + esc(o.give[0].name) + ' (' + COLL.tierNames[o.give[0].tier] + ')</div>'
+    + '<div class="d">хочет ' + o.count + ' × ' + esc(o.wantName) + ' ('
+    + COLL.tierNames[o.wantTier] + ')</div></div>'
+    + (o.mine ? '<button onclick="swapCancel(\'' + o.id + '\')">Снять</button>'
+      : '<button class="primary" onclick="swapAccept(\'' + o.id + '\',\'' + esc(o.wantName)
+        + '\',' + o.wantTier + ',' + o.count + ')">Обменять</button>') + '</div>').join('')
+    : '<p class="d">Предложений пока нет.</p>';
+  panel('Обмен', 'равное на равное, один уровень',
+    '<p class="d">Меняться можно только одинаковым числом карт одного уровня. '
+    + 'Обмен не создаёт новых карт, поэтому он безопасен для экономики.</p>'
+    + '<h4>Предложения</h4>' + rows,
+    { text: 'Выставить своё', fn: swapCreateStart });
+}
+
+function swapCreateStart() {
+  const cards = COLL.cards;
+  const byKey = new Map();
+  for (const c of cards) {
+    const k = c.name + '|' + c.tier;
+    if (!byKey.has(k)) byKey.set(k, { c, n: 0 });
+    byKey.get(k).n++;
+  }
+  const opts = [...byKey.values()].filter((x) => x.n >= 2)
+    .map((x) => x.c.name + ' (' + x.c.tierName + ') ×' + x.n);
+  if (!opts.length) return toast('Нужны хотя бы две одинаковые карты');
+  const pick = prompt('Что отдаёте? Напишите название карты.\n\nЛишние у вас:\n'
+    + opts.slice(0, 12).join('\n'));
+  if (!pick) return swapOpen();
+  const give = cards.filter((x) => x.name.toLowerCase() === pick.trim().toLowerCase());
+  if (!give.length) return toast('Такой карты в сундуке нет');
+  const tier = give[0].tier;
+  const same = give.filter((x) => x.tier === tier);
+  const n = Math.min(2, same.length);
+  const want = prompt('Что хотите взамен? Название карты того же уровня ('
+    + COLL.tierNames[tier] + '), ' + n + ' шт.');
+  if (!want) return swapOpen();
+  api('/api/swap/create', { give: same.slice(0, n).map((x) => x.id), wantName: want.trim(), wantTier: tier })
+    .then((r) => { if (r) toast('Предложение выставлено'); swapOpen(); });
+}
+
+async function swapAccept(id, wantName, wantTier, count) {
+  const mine = COLL.cards.filter((x) => x.name === wantName && x.tier === wantTier);
+  if (mine.length < count) return toast('У вас нет ' + count + ' таких карт');
+  const r = await api('/api/swap/accept', { id, pay: mine.slice(0, count).map((x) => x.id) });
+  if (r) toast('Обмен состоялся: ' + r.got.map((x) => x.name).join(', '));
+  swapOpen();
+}
+
+async function swapCancel(id) {
+  await api('/api/swap/cancel', { id });
+  swapOpen();
+}
+
+window.panelClose = panelClose; window.seasonOpen = seasonOpen; window.seasonJoin = seasonJoin;
+window.tasksOpen = tasksOpen; window.taskClaim = taskClaim; window.profileOpen = profileOpen;
+window.swapOpen = swapOpen; window.swapAccept = swapAccept; window.swapCancel = swapCancel;
+window.swapCreateStart = swapCreateStart;
+window.packBuy = packBuy; window.packFree = packFree; window.chestOpen = chestOpen;
+window.payOpen = payOpen; window.payCopy = payCopy; window.payStop = payStop;
+async function wxPick(line) {
+  const r = await api('/api/wallet/weather', { line });
+  if (r) toast('Иммунитет: ' + line);
+  walletMenu();
+}
+
+window.walletMenu = walletMenu; window.walletBind = walletBind; window.walletRefresh = walletRefresh;
+window.wxPick = wxPick;
+window.collOpen = collOpen; window.collClose = collClose;
+window.doMerge = doMerge; window.doBurn = doBurn; window.openFinish = openFinish;
+window.buildOpen = buildOpen; window.buildSave = buildSave; window.buildClose = buildClose;
+window.start = start; window.menu = menu; window.menu2 = menu2;
+window.queue = queue; window.cancelQueue = cancelQueue;
+window.roomMenu = roomMenu; window.roomCreate = roomCreate;
+window.roomJoin = roomJoin; window.share = share;
+
+// Ссылка вида t.me/CrownCardsTestBot?startapp=КОД сразу сажает за стол,
+// чтобы приглашённому не пришлось ничего вводить руками.
+const START = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
+if (START && /^r\d+$/i.test(START)) {
+  // Пришли по приглашению: засчитываем и сразу открываем меню.
+  api('/api/refs/attach', { code: START }).then((r) => {
+    if (r && r.ok) toast('Приглашение засчитано');
+    menu();
+  });
+} else if (START && /^[A-Z0-9]{4}$/i.test(START)) {
+  roomJoin(START.toUpperCase());
+} else menu();
+</script>
+</body>
+</html>

@@ -1,0 +1,397 @@
+*{-webkit-tap-highlight-color:transparent}   /* без голубой вспышки при касании доски и карт (Android) */
+html,body{margin:0;height:100%;overflow:hidden;background:#120c07;color:#f1e6cc;font:15px/1.3 Georgia,serif;touch-action:manipulation}
+/* отступы от вырезов экрана и шапки Telegram: в полном режиме картинка идёт под них, кнопки — нет */
+html{--sl:max(env(safe-area-inset-left),var(--tg-safe-area-inset-left,0px),var(--tg-content-safe-area-inset-left,0px));
+--sr:max(env(safe-area-inset-right),var(--tg-safe-area-inset-right,0px),var(--tg-content-safe-area-inset-right,0px));
+--st:max(env(safe-area-inset-top),var(--tg-safe-area-inset-top,0px),var(--tg-content-safe-area-inset-top,0px),var(--tgtop,0px));
+--sb:max(env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px),var(--tg-content-safe-area-inset-bottom,0px))}
+main{position:fixed;inset:0;animation:in .45s ease}
+main[hidden]{display:none}
+@keyframes in{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:none}}
+/* зал: картинка 1376x768 заполняет экран, столы привязаны к ней в процентах */
+.scene{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,179.17vh);aspect-ratio:1376/768}
+.scene img{width:100%;height:100%;display:block}
+.spot{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;background:none;border:2px solid transparent;border-radius:50%;color:inherit;font:inherit;text-decoration:none;text-shadow:0 1px 4px #000,0 0 8px #000;padding:0}
+button.spot,a.spot{cursor:pointer}
+button.spot:hover,a.spot:hover,.spot:focus-visible{border-color:#e8c474;box-shadow:0 0 24px #e8a83a88 inset}
+.spot b{font-size:clamp(13px,2.4vw,26px)}
+.spot span{font-size:clamp(11px,1.4vw,16px);color:#e8c474}
+.soon{opacity:.85}
+canvas{width:100%;height:100%;display:block;cursor:pointer}
+header{position:fixed;z-index:3;top:max(6px,var(--st));left:calc(8px + var(--sl));right:calc(8px + var(--sr));display:flex;gap:6px;align-items:center}
+header[hidden]{display:none}
+
+/* дурак: карта 2:3, высоты считаются от высоты экрана */
+#durak{background:linear-gradient(rgba(10,6,3,.35),rgba(10,6,3,.55)),url(img/table_clean.jpg) center 70%/cover;--h:min(31vh,17vw);--t:min(27vh,15vw);user-select:none}
+#durak img{display:block;border-radius:7%/4.7%;box-shadow:0 2px 8px #000b;-webkit-user-drag:none}
+#foe{position:absolute;top:44px;left:0;right:0;display:flex;justify-content:center;pointer-events:none}
+#foe img{height:min(17vh,10vw);margin:0 calc(min(17vh,10vw) * -.17)}
+#foe small{align-self:center;margin-left:calc(min(17vh,10vw) * .17 + 8px);font:bold 20px Georgia,serif;background:#241a10cc;border:2px solid #7a5c2e;border-radius:20px;padding:0 10px}
+#pile{position:absolute;left:calc(var(--sl) + 3%);top:34%;width:calc(var(--t) * 1.5);height:var(--t)}
+#pile img{position:absolute;height:var(--t)}
+#pile .trump{left:calc(var(--t) * .42);top:calc(var(--t) * .12);transform:rotate(90deg)}
+#pile .deck{left:0;top:0}
+#pile small{position:absolute;left:0;top:calc(var(--t) + 6px);white-space:nowrap;font-size:14px;text-shadow:0 1px 3px #000}
+#field{position:absolute;left:calc(var(--sl) + 18%);right:calc(var(--sr) + 14%);top:31%;height:calc(var(--t) * 1.3);display:flex;justify-content:center;align-items:flex-start;gap:min(2vw,18px)}
+#field .pair{position:relative;width:calc(var(--t) * .667);height:var(--t)}
+#field .pair img{position:absolute;height:var(--t);animation:deal .22s ease}
+#field .pair img + img{left:22%;top:24%;transform:rotate(9deg)}
+@keyframes deal{from{opacity:0;transform:translateY(-24px) scale(1.15)}}
+#actions{position:absolute;right:calc(var(--sr) + 2%);top:42%;display:flex;flex-direction:column;gap:8px}
+#actions button{font:bold 18px Georgia,serif;background:#f4e9ce;color:#241a10;border:2px solid #7a5c2e;border-radius:10px;padding:10px 16px;cursor:pointer;box-shadow:0 3px 10px #000a}
+#hand{position:absolute;left:0;right:0;bottom:max(4px,var(--sb));display:flex;justify-content:center;align-items:flex-end;padding:0 calc(8px + var(--sr)) 0 calc(8px + var(--sl))}
+#hand button{border:0;background:none;padding:0;cursor:pointer;flex:0 1 auto;min-width:22px;transition:transform .12s}
+#hand button:last-child{flex-shrink:0}
+#hand img{height:var(--h)}
+#hand button.can{transform:translateY(-8%)}
+#hand button.can img{box-shadow:0 0 0 3px #50dc78,0 2px 8px #000b}
+#hand.wait button img{filter:brightness(.75)}
+header button{font:inherit;background:#f4e9ce;color:#241a10;border:2px solid #7a5c2e;border-radius:8px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+#status{flex:1;text-align:center;font-size:17px;color:#f6d889;text-shadow:0 1px 4px #000}
+/* партия с человеком: кнопка «Онлайн» и счёт Голд в зале, панель, вопрос, поздравление и подсказка */
+.lobbybar{position:absolute;top:max(6px,var(--st));right:calc(8px + var(--sr));display:flex;gap:6px;align-items:center}
+.lobbybar .exit{position:static}
+#goldBadge{color:#f6d889;background:#241a10ee;cursor:default}
+#goldBadge[hidden]{display:none}
+#rival{color:#f6d889;font-size:15px;text-shadow:0 1px 4px #000;white-space:nowrap;max-width:38vw;overflow:hidden;text-overflow:ellipsis}
+#pvp,#ask,#gift{position:fixed;z-index:5;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(10,6,3,.94);padding:max(10px,var(--st)) calc(10px + var(--sr)) max(10px,var(--sb)) calc(10px + var(--sl));margin:0;overflow:auto}
+#gift{z-index:7}
+#pvp[hidden],#ask[hidden],#toast[hidden],#gift[hidden],#pvp [hidden]{display:none}
+#pvp h2,#pvp h3,#ask p,#gift p{margin:0;text-align:center}
+#pvp h3{margin-top:6px;color:#e8c474}
+#pvp .note,#gift .note{color:#c9b68f;font-size:14px;text-align:center;margin:0;max-width:min(92vw,520px)}
+#goldHave{color:#f6d889}
+#pvp .row,#ask .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#pvp .games{display:flex;gap:6px}
+#pvp .lbl{align-self:center;color:#e8c474}
+#pvp button,#pvp input,#ask button,#gift button{font:inherit;background:#f4e9ce;color:#241a10;border:2px solid #7a5c2e;border-radius:8px;padding:6px 12px;min-height:38px;max-width:92vw}
+#pvp button.primary,#ask button.primary,#gift button.primary{background:#e8c474}
+#pvp button.on{background:#e8c474;box-shadow:0 0 0 2px #f6d889 inset}
+#pvp input{width:9ch;text-transform:uppercase}
+#pvp #hallList{width:min(560px,94vw);max-height:34vh;overflow:auto}
+#pvp .who{display:flex;align-items:center;gap:8px;min-height:40px;padding:2px 0}
+#pvp .who span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pvp .who i{font-style:normal;color:#e8c474;font-size:13px;margin-left:8px}
+#pvp .empty{color:#c9b68f;text-align:center}
+#toast{position:fixed;z-index:8;left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);background:#241a10ee;border:2px solid #7a5c2e;border-radius:10px;padding:8px 14px;max-width:90vw;text-align:center}
+#turn{display:none}
+.exit{position:absolute;top:max(6px,var(--st));left:calc(8px + var(--sl));background:#f4e9ce;color:#241a10;border:2px solid #7a5c2e;border-radius:8px;padding:4px 10px;text-decoration:none}
+/* 08.12: надписи «Поверни телефон» больше нет — все столы играются и вертикально (раскладка внизу файла) */
+
+/* покер: стол в горизонтали, остальные по кругу, карты внизу; высоты от высоты экрана */
+#poker{--c:min(12.6vh,7.2vw);--mc:min(23vh,13vw);background:linear-gradient(rgba(10,6,3,.5),rgba(10,6,3,.72)),url(img/table_clean.jpg) center 60%/cover;user-select:none}
+#ptable[hidden],#pwait[hidden]{display:none}
+#ptable{position:absolute;inset:0}
+#pmid{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:min(1.4vh,8px);pointer-events:none}
+#ppot{font:bold min(3.4vh,19px) Georgia,serif;color:#f6d889;text-shadow:0 1px 4px #000,0 0 10px #000;white-space:nowrap}
+#pboard{display:flex;gap:min(1vh,6px);min-height:calc(var(--c)*1.5)}
+#pboard img{height:var(--c);animation:deal .22s ease}
+#plog{max-width:min(70vw,720px);font-size:min(2.9vh,15px);color:#f1e6cc;text-shadow:0 1px 4px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:min(1vh,6px);max-width:min(46vw,300px);padding:min(.8vh,4px) min(1.2vh,7px);border-radius:min(2vh,12px);border:2px solid transparent;background:rgba(20,12,6,.72)}
+.seat.turn{border-color:#e8c474;box-shadow:0 0 18px #e8a83a66}
+.seat.won{border-color:#50dc78;box-shadow:0 0 18px #50dc7866}
+.pcards{display:flex;flex:0 0 auto}
+.pcards img{height:min(11.5vh,6.6vw);animation:deal .22s ease}
+.pcards img + img{margin-left:calc(min(11.5vh,6.6vw) * -.45)}
+.ptxt{display:flex;flex-direction:column;min-width:0}
+.ptxt b{font-size:min(3.2vh,16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(22vw,150px)}
+.ptxt span{font-size:min(2.9vh,14px);color:#f6d889}
+.ptxt i{font-style:normal;font-size:min(2.6vh,13px);color:#c9b68f;white-space:nowrap}
+.chip{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#f4e9ce;color:#241a10;font:bold min(2.6vh,13px) Georgia,serif;text-decoration:none;box-shadow:0 2px 6px #000c}
+.chip.d{width:min(3.4vh,18px);height:min(3.4vh,18px);left:calc(min(1.2vh,7px) * -1);top:calc(min(1.2vh,7px) * -1);background:#e8c474}
+.chip.bet{position:static;min-width:min(5.6vh,30px);height:min(5.6vh,30px);padding:0 6px;border-radius:min(2.8vh,15px)}
+.seat .chip.bet{position:absolute;left:50%;top:100%;transform:translate(-50%,-8%);margin:0}
+.seat.sl .chip.bet{left:100%;top:50%;transform:translate(-8%,-50%)}
+.seat.sr .chip.bet{left:auto;right:100%;transform:translate(8%,-50%)}
+#pme{position:absolute;left:50%;bottom:calc(var(--mc) + 10px + var(--sb));transform:translateX(-50%);display:flex;align-items:center;gap:min(1vh,6px);white-space:nowrap;padding-left:min(3.4vh,18px)}
+#pme b{font:bold min(3.2vh,16px) Georgia,serif;color:#f6d889;text-shadow:0 1px 4px #000}
+#pme i{font-style:normal;font-size:min(2.8vh,14px);color:#c9b68f;text-shadow:0 1px 4px #000}
+#phand{position:absolute;left:50%;bottom:max(4px,var(--sb));transform:translateX(-50%);display:flex}
+#phand img{height:var(--mc);animation:deal .26s ease}
+#phand img + img{margin-left:calc(var(--mc) * -.34)}
+#phand.folded img{filter:brightness(.45) grayscale(.6)}
+#pacts{position:absolute;right:calc(var(--sr) + 2%);bottom:calc(max(4px,var(--sb)) + var(--mc) * .5);display:flex;flex-direction:column;align-items:flex-end;gap:min(1.2vh,6px);width:min(34vw,300px)}
+#pacts button{font:bold min(3.4vh,17px) Georgia,serif;background:#f4e9ce;color:#241a10;border:2px solid #7a5c2e;border-radius:min(1.8vh,10px);padding:min(1.2vh,6px) 14px;min-height:38px;cursor:pointer;box-shadow:0 3px 10px #000a;white-space:nowrap}
+#pacts button.fold{background:#2a1c12;color:#f1e6cc}
+#pacts button.raise{background:#e8c474}
+.raisebox{display:flex;align-items:center;gap:6px;width:100%}
+.raisebox button{flex:0 0 auto;padding:0 10px !important}
+.raisebox input{flex:1;min-width:0;accent-color:#e8c474}
+#pblind{position:absolute;left:calc(var(--sl) + 12px);bottom:calc(max(4px,var(--sb)) + var(--mc) * .55);font-size:min(2.8vh,14px);color:#c9b68f;text-shadow:0 1px 4px #000;display:flex;align-items:center;gap:6px;white-space:nowrap}
+#pblindPick{display:flex;gap:4px}
+#pblindPick[hidden]{display:none}   /* стол людей: выбора блайндов нет — без этой строки атрибут hidden не прячет кнопки */
+#pblindPick button{font:min(2.6vh,13px) Georgia,serif;background:#241a10cc;color:#f1e6cc;border:1px solid #7a5c2e;border-radius:6px;padding:0 7px;min-height:24px;cursor:pointer;text-shadow:none}
+#pblindPick button.on{background:#e8c474;color:#241a10;cursor:default}
+#pwait{position:absolute;inset:0;display:flex;flex-direction:column;gap:min(1.8vh,10px);align-items:center;justify-content:center;background:rgba(10,6,3,.9);padding:max(10px,var(--st)) calc(10px + var(--sr)) max(10px,var(--sb)) calc(10px + var(--sl));margin:0;overflow:auto;text-align:center}
+#pwait h2,#pwait p{margin:0}
+#pwait h2{color:#e8c474}
+#pwSeats{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:min(94vw,700px)}
+#pwSeats span{border:2px solid #7a5c2e;border-radius:8px;padding:4px 8px;font-size:14px;color:#c9b68f;min-width:76px}
+#pwSeats span.taken{background:#f4e9ce;color:#241a10;font-weight:bold}
+#pwait .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#pwait button{font:inherit;background:#f4e9ce;color:#241a10;border:2px solid #7a5c2e;border-radius:8px;padding:6px 12px;min-height:38px;max-width:92vw;cursor:pointer}
+#pwait button.primary{background:#e8c474}
+#pwait button:disabled{opacity:.45;cursor:default}
+#pwait .note{color:#c9b68f;font-size:13px;max-width:min(92vw,520px)}
+/* низкий экран (телефон в горизонтали): кнопки хода компактнее, чтобы поместиться под боковыми местами */
+@media (max-height:440px){#pacts{width:min(34vw,230px);gap:4px}#pacts button{min-height:30px;padding:2px 10px;font-size:15px}.seat{padding:2px 5px}.pcards img{height:min(11.5vh,5.6vw)}}
+
+/* Карты на столе: лежат в перспективе и прилетают броском (fx.js задаёт откуда, закрутку и угол) */
+#field{transform:perspective(80vh) rotateX(26deg);transform-origin:50% 100%}
+#pboard{transform:perspective(80vh) rotateX(24deg);transform-origin:50% 100%}
+#field .pair img{box-shadow:0 6px 14px #000c,0 1px 2px #000}
+@keyframes toss{
+  0%{translate:var(--fx) var(--fy);rotate:var(--r0);scale:var(--k);opacity:0;filter:drop-shadow(0 30px 18px #0008)}
+  12%{opacity:1}
+  72%{translate:0 0;scale:.97;filter:drop-shadow(0 2px 3px #000a)}
+  86%{scale:1.015}
+  100%{translate:0 0;rotate:var(--r1);scale:1;opacity:1;filter:none}
+}
+@media (prefers-reduced-motion:reduce){#field .pair img,#pboard img,#phand img{animation:none!important}}
+
+#music{min-width:38px}
+#music.off{opacity:.45;text-decoration:line-through}
+
+/* ===== Покер на сукне (07.12, по образцу Олега): стол с превью сверху, крупные карты лежат на столе ===== */
+#poker{--c:min(27vh,12.5vw);--mc:min(38vh,17vw);
+  background:radial-gradient(ellipse 80% 75% at 50% 60%,transparent 55%,rgba(0,0,0,.5)),url(img/felt.webp) 50% 82%/cover #0d0906}
+#pmid{top:47%;gap:min(1.2vh,6px)}
+#ppot{padding:2px 14px;border-radius:12px;background:rgba(8,20,12,.55);border:1px solid rgba(233,196,106,.35);font-size:min(4vh,19px)}
+#pboard{gap:min(1.6vh,9px);min-height:var(--c);transform:perspective(90vh) rotateX(22deg);transform-origin:50% 100%}
+#pboard img{height:var(--c);border-radius:6%/4%;box-shadow:0 5px 10px rgba(0,0,0,.55),0 1px 2px #000}
+#plog{font-size:min(3vh,14px);opacity:.85}
+.seat{flex-direction:column;gap:2px;padding:3px 12px 4px;border-radius:10px;border:1px solid rgba(233,196,106,.35);
+  background:linear-gradient(rgba(30,20,12,.92),rgba(12,8,5,.92));box-shadow:0 4px 12px rgba(0,0,0,.6);text-align:center}
+.seat .pcards{order:-1;margin-top:calc(min(9vh,4.6vw) * -.55)}
+.seat .pcards img{height:min(9vh,4.6vw);box-shadow:0 2px 6px #000a}
+.seat .ptxt{align-items:center}
+.seat .ptxt b{font:600 min(3.4vh,15px) system-ui,sans-serif;color:#f4e9ce}
+.seat .ptxt span{font:700 min(3.6vh,16px) Georgia,serif;color:#f0c75e}
+.seat .ptxt i{margin-top:1px;padding:0 6px;border-radius:4px;background:#1f3d2a;color:#9fe0b4;font:700 min(2.4vh,11px) system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em}
+.seat.turn{border-color:#f0c75e;box-shadow:0 0 0 2px rgba(240,199,94,.55),0 0 22px rgba(240,170,60,.45)}
+.chip.bet{background:radial-gradient(circle at 40% 35%,#fff,#e9dcbc 60%,#b9a57a);border:2px dashed #8a1f1f}
+#phand{bottom:calc(var(--mc) * -.16)}
+#phand img{height:var(--mc);border-radius:6%/4%;box-shadow:0 6px 16px rgba(0,0,0,.7)}
+#phand img:first-child{rotate:-7deg;translate:6% 3%}
+#phand img + img{margin-left:calc(var(--mc) * -.22);rotate:6deg;translate:-4% 3%}
+#pme{left:50%;bottom:calc(max(6px,var(--sb)) + 2px);transform:translateX(calc(-100% - var(--mc) * .62));padding:3px 12px 3px 22px;border-radius:10px;
+  background:linear-gradient(rgba(30,20,12,.92),rgba(12,8,5,.92));border:1px solid rgba(233,196,106,.45);box-shadow:0 4px 12px rgba(0,0,0,.6)}
+#pme b{font:700 min(3.6vh,16px) Georgia,serif;color:#f0c75e}
+#pme .chip.d{left:4px;top:50%;transform:translateY(-50%)}
+#pblind{bottom:calc(max(6px,var(--sb)) + 4px)}
+#pacts{bottom:calc(max(6px,var(--sb)) + 4px)}
+@media (max-height:440px){.seat{padding:2px 9px 3px}}
+#pblind{bottom:auto;top:calc(max(6px,var(--st)) + 40px);left:calc(var(--sl) + 10px)}
+#pmid{top:55%}
+#phand img + img{margin-left:calc(var(--mc) * -.08)}
+#poker{--c:min(25vh,11.5vw);--mc:min(33vh,15vw)}
+#pmid{top:51%}
+#phand{bottom:calc(var(--mc) * -.2)}
+
+/* аватарки на плашках: круг над именем, закрытые карты сбоку */
+.seat .pav{width:min(12vh,50px);height:min(12vh,50px);border-radius:50%;margin-top:calc(min(12vh,50px) * -.62);box-shadow:0 0 0 2px #c9a24a,0 3px 8px #000a;background:#1a120a}
+.seat.turn .pav{box-shadow:0 0 0 3px #f0c75e,0 0 16px rgba(240,199,94,.8)}
+.seat.folded .pav{filter:grayscale(.85) brightness(.65)}
+.seat .pcards{position:absolute;order:0;margin:0;right:calc(min(4.6vw,9vh) * -.55);top:calc(min(12vh,50px) * -.55);rotate:12deg}
+.seat .pcards img{height:min(8vh,4vw)}
+#pme{padding-left:6px}
+#pme .pav{width:min(10vh,40px);height:min(10vh,40px);border-radius:50%;box-shadow:0 0 0 2px #c9a24a;margin:-6px 0}
+#pme .chip.d{left:auto;right:-8px;top:-8px;transform:none}
+
+/* 07.12 по снимку Олега: шапка ниже кнопок Telegram, статус на сукне, ставки без ползунка, итог крупно */
+body:has(#poker:not([hidden])) #status{visibility:hidden}
+#pturn{position:absolute;left:50%;bottom:calc(var(--mc) * .82 + max(6px,var(--sb)) + 6px);transform:translateX(-50%);white-space:nowrap;
+  font:700 min(4vh,18px) Georgia,serif;color:#f6d889;text-shadow:0 1px 4px #000,0 0 10px #000;pointer-events:none}
+#pblind{top:auto;bottom:calc(max(6px,var(--sb)) + 2px);left:calc(var(--sl) + 10px)}
+#pblindText{display:none}
+#pme{bottom:calc(max(6px,var(--sb)) + 34px)}
+.raisebox{justify-content:flex-end}
+.raisebox button{min-width:64px}
+#pacts button.allin{background:#7a1f1f;color:#fff3dc;border-color:#c94a4a}
+#pacts button:disabled{opacity:.4}
+#pwin{position:absolute;left:50%;top:31%;transform:translate(-50%,-50%);z-index:2;display:flex;flex-direction:column;gap:4px;align-items:center;pointer-events:none}
+#pwin[hidden]{display:none}
+#pwin div{padding:6px 18px;border-radius:14px;background:rgba(10,6,3,.82);border:2px solid #f0c75e;box-shadow:0 0 24px rgba(240,199,94,.45);
+  font:700 min(5vh,22px) Georgia,serif;color:#f6d889;white-space:nowrap;animation:pop .35s cubic-bezier(.2,.9,.3,1.3)}
+#pwin div.me{background:rgba(20,60,30,.9);border-color:#7fe0a0;color:#e8ffe8}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.seat.shown .pcards{rotate:0deg;top:calc(min(12vh,50px) * -.2);right:auto;left:100%;margin-left:4px}
+.seat.shown .pcards img{height:min(15vh,7.5vw)}
+.seat.won{border-color:#7fe0a0;box-shadow:0 0 0 2px rgba(127,224,160,.6),0 0 24px rgba(127,224,160,.5)}
+.seat.sr.shown .pcards{left:auto;right:100%;margin:0 4px 0 0}
+
+#pwin{top:66%}
+#ptable.res #pturn,#ptable.res #plog{visibility:hidden}
+
+#plog{display:none}   /* что сделал соперник — в строке «Ходит …» и на плашках; мелкая строка мешала */
+
+/* фишка дилера «D»: крупная, яркая, сидит на аватарке и светится (Олег 07.12) */
+@keyframes dglow{0%,100%{box-shadow:0 0 6px 2px rgba(255,214,90,.75),0 2px 6px #000c}50%{box-shadow:0 0 16px 6px rgba(255,214,90,.95),0 2px 6px #000c}}
+.seat .chip.d,#pme .chip.d{position:absolute;z-index:3;width:min(7vh,26px);height:min(7vh,26px);border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff,#ffe9a0 55%,#e0a92e);border:2px solid #b3171b;color:#7a0d0d;
+  font:900 min(4vh,15px)/1 Georgia,serif;display:flex;align-items:center;justify-content:center;animation:dglow 1.6s ease-in-out infinite;transform:none}
+.seat .chip.d{left:calc(50% + min(12vh,50px) * .2);top:calc(min(12vh,50px) * -.62 + min(12vh,50px) * .55);right:auto}
+#pme .chip.d{left:calc(6px + min(10vh,40px) * .62);top:auto;bottom:-4px;right:auto}
+#pme .chip.d{left:calc(6px + min(10vh,40px) * .5)}
+#pme b{margin-left:12px}
+
+/* фишка «D» спокойнее: меньше, ровная мягкая подсветка без пульсации (Олег 07.12) */
+.seat .chip.d,#pme .chip.d{animation:none;width:min(5.6vh,21px);height:min(5.6vh,21px);font-size:min(3.2vh,12px);
+  box-shadow:0 0 8px 2px rgba(255,214,90,.55),0 2px 5px #000b}
+
+/* «D» во весь круг аватарки дилера, по центру, с золотой подсветкой (Олег 07.12) */
+.seat .chip.d{left:50%;top:calc(min(12vh,50px) * -.62);width:min(12vh,50px);height:min(12vh,50px);transform:translateX(-50%)}
+#pme .chip.d{left:6px;top:50%;bottom:auto;width:min(10vh,40px);height:min(10vh,40px);transform:translateY(-50%)}
+.seat .chip.d,#pme .chip.d{border-radius:50%;border:2px solid #ffd75a;background:radial-gradient(circle,rgba(40,22,4,.25),rgba(40,22,4,.55));
+  color:#ffe28a;font:900 min(8vh,32px)/1 Georgia,serif;text-shadow:0 0 6px #ffb52e,0 0 12px #ffb52e,0 2px 3px #000;
+  box-shadow:0 0 10px 3px rgba(255,200,70,.65),inset 0 0 10px rgba(255,200,70,.35);animation:none}
+#pme .chip.d{font-size:min(6.5vh,26px)}
+
+/* ставки — круглые фишки, как настоящие (Олег 07.12) */
+.chip.bet,.seat .chip.bet,#pme .chip.bet{min-width:0;width:min(8.5vh,32px);height:min(8.5vh,32px);padding:0;border-radius:50%;
+  font:700 min(2.8vh,10.5px)/1 Georgia,serif;letter-spacing:-.02em;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+#pme{gap:8px;padding-right:10px}
+#pme b{margin-left:2px}
+#pme{gap:6px}
+
+#pvp .games[hidden]{display:none}
+
+/* Дрон 08.12: кнопки хода крупнее (сетка 2×2), подсветка своей комбинации, покер и вертикально — без перезагрузки */
+#pacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(37vw,340px);align-items:stretch}
+#pacts > :first-child:nth-last-child(odd){grid-column:1/-1}
+#pacts button,#pacts button.raise,#pacts button.allin{font:bold 19px Georgia,serif;min-height:50px;padding:4px 10px;border-radius:12px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-height:440px){#pacts{width:min(37vw,340px);gap:7px}#pacts button,#pacts button.raise,#pacts button.allin{min-height:46px;font-size:18px;padding:2px 8px}}
+#pboard img.combo,#phand img.combo{box-shadow:0 0 0 3px #ffd75a,0 0 20px 4px rgba(255,200,70,.85),0 5px 10px rgba(0,0,0,.55)}
+#phand img.combo{translate:0 -6%}
+#phand img.combo:first-child{translate:6% -4%}
+#phand img.combo + img.combo{translate:-4% -4%}
+#pme i.combo{padding:1px 8px;border-radius:6px;background:#1f3d2a;border:1px solid #7fe0a0;color:#c8ffd8;font:700 min(3.4vh,14px) system-ui,sans-serif;white-space:nowrap;box-shadow:0 0 10px rgba(127,224,160,.5)}
+body:has(#poker:not([hidden])) #turn{display:none}
+@media (orientation:portrait){
+  #poker{--c:min(10vh,16vw);--mc:min(17vh,27vw);background-position:50% 50%}
+  #pmid{top:46%}
+  .seat{max-width:30vw;padding:2px 8px 3px}
+  .seat .pav{width:min(7vh,13vw);height:min(7vh,13vw);margin-top:calc(min(7vh,13vw) * -.62)}
+  .seat .chip.d{width:min(7vh,13vw);height:min(7vh,13vw);top:calc(min(7vh,13vw) * -.62);font-size:min(5vh,9vw)}
+  .seat .pcards{right:calc(min(4vh,7vw) * -.6);top:calc(min(7vh,13vw) * -.55)}
+  .seat .pcards img{height:min(5vh,9vw)}
+  .seat.shown .pcards{top:auto;bottom:100%;left:50%;right:auto;margin:0;translate:-50% -4px}
+  .seat.sr.shown .pcards{left:50%;right:auto;margin:0}
+  .seat.shown .pcards img{height:min(8vh,14vw)}
+  .seat .ptxt b{font-size:min(2vh,3.6vw);max-width:26vw}
+  .seat .ptxt span{font-size:min(2.2vh,4vw)}
+  .chip.bet,.seat .chip.bet,#pme .chip.bet{width:min(4.4vh,8.5vw);height:min(4.4vh,8.5vw);font-size:min(1.5vh,2.8vw)}
+  .seat.sl .chip.bet,.seat.sr .chip.bet{left:50%;right:auto;top:100%;transform:translate(-50%,4px)}
+  #pacts{left:calc(var(--sl) + 8px);right:calc(var(--sr) + 8px);width:auto;bottom:calc(max(8px,var(--sb)) + 4px)}
+  #pacts button,#pacts button.raise,#pacts button.allin{min-height:54px;font-size:min(5.2vw,20px)}
+  #phand{left:60%;bottom:calc(max(8px,var(--sb)) + 128px)}
+  #pme{left:calc(var(--sl) + 8px);transform:none;bottom:calc(max(8px,var(--sb)) + 132px);flex-wrap:wrap;max-width:34vw;row-gap:4px}
+  #pturn{bottom:calc(max(8px,var(--sb)) + 136px + var(--mc));font-size:min(2.4vh,4.6vw)}
+  #pwin{top:60%}
+  #pwin div{font-size:min(2.6vh,4.6vw);white-space:normal;text-align:center;max-width:90vw}
+  #pblind{top:calc(var(--st) + 52px);bottom:auto}
+  #bar .radiola .scr{display:none}
+}
+
+/* Дрон 08.12: шахматы, шашки и дурак — вертикально. Шапка в две строки, доска на всю ширину (table.js), дурак столбиком */
+@media (orientation:portrait){
+  header{flex-wrap:wrap;row-gap:6px}
+  header button{padding:6px 10px;font-size:14px}
+  #status{order:9;flex:1 0 100%;font-size:16px}
+  #rival{max-width:60vw}
+  #durak{--h:min(23vh,30vw);--t:min(15vh,21vw);background-position:center 50%}
+  #foe{top:calc(max(6px,var(--st)) + 96px)}
+  #foe img{height:min(12vh,17vw);margin:0 calc(min(12vh,17vw) * -.3)}
+  #foe small{margin-left:calc(min(12vh,17vw) * .3 + 8px);font-size:17px}
+  #pile{left:calc(var(--sl) + 4%);top:calc(max(6px,var(--st)) + 96px + min(12vh,17vw) + 14px)}
+  #field{left:calc(var(--sl) + 3%);right:calc(var(--sr) + 3%);top:44%;height:auto;flex-wrap:wrap;row-gap:calc(var(--t) * .3);gap:3vw;transform:none}
+  #actions{left:0;right:0;top:auto;bottom:calc(max(4px,var(--sb)) + var(--h) + 14px);flex-direction:row;justify-content:center}
+  #actions button{font-size:19px;padding:12px 22px}
+}
+/* Дрон 08.12: кружок «D» у своего места сидит строго на аватарке */
+#pme .pavw{position:relative;flex:none;display:block;line-height:0;margin:-6px 0}
+#pme .pavw .pav{display:block;margin:0}
+#pme .pavw .chip.d{left:0;top:0;right:auto;bottom:auto;width:100%;height:100%;margin:0;transform:none;box-sizing:border-box}
+
+/* Дрон 08.12: окна «ждём игроков» нет — сразу за столом; замок, ссылка, бот и «Начать» — плашкой на сукне */
+#pwait{inset:auto;left:50%;top:52%;transform:translate(-50%,-50%);width:min(64vw,560px);max-height:44vh;padding:min(1.6vh,10px) 12px;gap:min(1vh,6px);
+  background:rgba(14,9,5,.78);border:2px solid #7a5c2e;border-radius:14px;box-shadow:0 6px 24px #000c;justify-content:flex-start}
+#pwait p{font-size:min(2.8vh,14px);text-shadow:0 1px 3px #000}
+#pwait button{min-height:min(8vh,38px);padding:min(.8vh,5px) 10px;font-size:min(3vh,15px)}
+#pwait .note{font-size:min(2.4vh,12px)}
+#pwait #pwNote{display:none}
+#pwait #pwSeats,#ptable:has(+ #pwait:not([hidden])) #pturn{display:none}   /* кто сидит — видно на столе */
+@media (orientation:landscape){
+  #pwait{top:57%;flex-direction:row;flex-wrap:wrap;align-content:flex-start;max-height:46vh;width:min(70vw,620px)}
+  #pwait .row{display:contents}
+  #pwait p{flex:1 0 100%}
+  #pwait #pwLockNote,#pwait #pwHint{order:2}
+}
+@media (orientation:portrait){
+  #pwait{top:auto;bottom:calc(max(8px,var(--sb)) + 6px);transform:translateX(-50%);width:calc(100vw - 16px - var(--sl) - var(--sr));max-height:42vh}
+  #pwait p{font-size:min(1.9vh,3.6vw)}
+  #pwait button{font-size:min(2.1vh,4vw);min-height:42px}
+  #poker:has(#pwait:not([hidden])) #pme{left:50%;top:47%;bottom:auto;transform:translate(-50%,-50%)}
+}
+
+/* 09.12 (Олег): домино «Козёл» на четверых — тот же деревянный стол под фонарём */
+#domino{position:fixed;inset:0;background:#120c07 url(img/wood.webp) center 62%/cover;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#dField{position:absolute;left:50%;width:1000px;height:620px;transform:translate(-50%,-50%) perspective(1500px) rotateX(16deg) scale(var(--k,1))}
+#dCanvas{width:1000px;height:620px;display:block}
+.dend{position:absolute;width:70px;height:70px;margin:-35px 0 0 -35px;padding:0;border-radius:50%;border:3px solid #ffd25a;background:rgba(255,210,90,.2);box-shadow:0 0 18px 5px rgba(255,200,60,.7);cursor:pointer}
+#dHand{position:absolute;left:0;right:0;bottom:max(8px,env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:flex-end;gap:min(1.4vw,9px);padding:0 8px;touch-action:none}
+.dt{--w:clamp(34px,min(8.5vw,8.5vh),64px);width:var(--w);height:calc(var(--w)*2);padding:0;border:0;background:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6));transition:transform .15s;touch-action:none;cursor:grab;min-height:0}
+.dt svg{width:100%;height:100%;display:block}
+.dt.can{transform:translateY(-8px);filter:drop-shadow(0 0 7px rgba(255,210,90,.95)) drop-shadow(0 4px 6px rgba(0,0,0,.6))}
+.dt.sel{transform:translateY(-20px)}
+.dt.ghosted{opacity:.25}
+#dHand.wait .dt{opacity:.8;cursor:default}
+.dghost{position:fixed;z-index:60;pointer-events:none;padding:0;border:0;background:none;filter:drop-shadow(0 12px 14px rgba(0,0,0,.6))}
+.dghost svg{width:100%;height:100%;display:block}
+.dseat{position:absolute;display:flex;flex-direction:column;align-items:center;gap:5px;color:#f1e6cc;text-shadow:0 1px 3px #000;font-size:14px;z-index:3}
+.dseat .tiles{display:flex;gap:3px}
+.dseat .tiles i{width:13px;height:24px;border-radius:3px;background:linear-gradient(135deg,#4a2e18,#1e1209);border:1px solid #9a7a44;box-shadow:0 2px 3px rgba(0,0,0,.6)}
+.dseat.left .tiles,.dseat.right .tiles{flex-direction:column}
+.dseat.left .tiles i,.dseat.right .tiles i{width:24px;height:13px}
+.dseat.top{top:calc(max(6px,var(--st,0px)) + 54px);left:50%;transform:translateX(-50%)}
+.dseat.left{left:calc(var(--sl,0px) + 10px);top:32%}
+.dseat.right{right:calc(var(--sr,0px) + 10px);top:32%}
+.dseat .nm{background:rgba(14,9,5,.7);border:1px solid #7a5c2e;border-radius:10px;padding:2px 9px;white-space:nowrap}
+.dseat.turn .nm{border-color:#ffd25a;color:#ffd25a;box-shadow:0 0 10px rgba(255,200,60,.5)}
+.dseat.passed .nm::after{content:" · пас";color:#ff9a7a}
+#dScore{position:absolute;left:calc(var(--sl,0px) + 10px);bottom:calc(clamp(34px,min(8.5vw,8.5vh),64px)*2 + 28px);background:rgba(14,9,5,.75);border:1px solid #7a5c2e;border-radius:10px;padding:4px 10px;color:#f1e6cc;font-size:14px;z-index:3}
+#dScore small{opacity:.7;margin-left:4px}
+#dBanner{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);background:rgba(14,9,5,.9);border:2px solid #7a5c2e;border-radius:14px;padding:16px 22px;text-align:center;z-index:20;color:#f1e6cc;box-shadow:0 8px 30px #000c;min-width:min(80vw,300px)}
+#dBanner p{margin:0 0 12px;font-size:18px;line-height:1.4}
+#dBanner big{font-size:24px;color:#ffd25a}
+
+#dBanner{top:24%}
+#dBanner button{font:inherit;font-size:17px;padding:9px 26px;border-radius:10px;border:2px solid #c9a45a;background:linear-gradient(#ffd97a,#c9962e);color:#2a1606;font-weight:700;cursor:pointer}
+
+
+@media (orientation:portrait){
+  .dseat{font-size:12px;gap:3px}
+  .dseat.top{top:calc(max(6px,var(--st,0px)) + 118px)}
+  .dseat.left,.dseat.right{top:calc(max(6px,var(--st,0px)) + 118px)}
+  .dseat.left .tiles,.dseat.right .tiles{flex-direction:row}
+  .dseat.left .tiles i,.dseat.right .tiles i,.dseat .tiles i{width:9px;height:16px}
+  #dScore{bottom:calc(clamp(34px,min(8.5vw,8.5vh),64px)*2 + 22px);font-size:13px}
+}
+
+
+/* 09.12: держатель NFT-карт колоды Crown Cards (Hydra Deck) — золотая рамка за столом и значок в зале */
+.nftmark { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 9px; font: 600 11px/18px system-ui, sans-serif;
+  color: #3a2600; background: linear-gradient(180deg, #ffe58a, #d9a628); box-shadow: 0 0 6px rgba(255, 200, 60, .55); vertical-align: middle; }
+.nftmark.lg { background: linear-gradient(180deg, #fff3b0, #f0b429 55%, #b8790f); box-shadow: 0 0 10px rgba(255, 210, 80, .9); }
+.who.nft { box-shadow: inset 3px 0 0 #e8b931; }
+#poker .seat.nft .pav, #pme.nft .pav { outline: 2px solid #e8b931; outline-offset: 1px; box-shadow: 0 0 10px rgba(255, 200, 60, .7); }
+#poker .seat.nft.lg .pav, #pme.nft.lg .pav { outline-color: #fff0a0; box-shadow: 0 0 16px rgba(255, 215, 90, 1); animation: nftglow 2.4s ease-in-out infinite; }
+#poker .seat.nft .ptxt b { color: #ffd65a; }
+@keyframes nftglow { 50% { box-shadow: 0 0 6px rgba(255, 215, 90, .5); } }
+@media (prefers-reduced-motion: reduce) { #poker .seat.nft.lg .pav, #pme.nft.lg .pav { animation: none; } }
+
+/* 09.12: домино с людьми — пока не начали: код стола, кто сел */
+#dWait{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:20;background:rgba(14,9,5,.9);border:2px solid #7a5c2e;border-radius:14px;padding:14px 20px;color:#f1e6cc;text-align:center;min-width:min(86vw,320px);box-shadow:0 8px 30px #000c}
+#dWait ul{list-style:none;margin:8px 0;padding:0;text-align:left;font-size:15px;line-height:1.7}
+#dWait .row{display:flex;gap:10px;justify-content:center;margin-top:8px}
+#dWait .note{font-size:12px;opacity:.8;margin:6px 0}

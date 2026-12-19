@@ -1,0 +1,2703 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<script>
+// Первый экран Crown Cards — зал со столами (свайпом выбрать стол). Меню Турнира — по ?menu=… (стол Турнира в зале)
+// или по ссылке с параметром запуска (стол tv…, комната, «рука»; приглашение r… — сначала засчитываем, потом в зал).
+(function () { try {
+  var q = new URLSearchParams(location.search), h = location.hash || '';
+  var sp = q.get('tgWebAppStartParam') || '';
+  if (!sp) { var m = /start_param%3D([^%&]+)/.exec(h) || /[#&]tgWebAppStartParam=([^&]+)/.exec(h); if (m) sp = decodeURIComponent(m[1]); }
+  if (!q.has('menu') && (!sp || /^r\d+$/i.test(sp))) location.replace('/play/stage-v4n8/hall/' + h);   // приглашение r… засчитывает сам зал
+} catch (e) {} })();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Турнир Короны</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="/play/fs.js?v=3"></script>
+<script src="https://unpkg.com/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js" defer></script>
+<style>
+:root{
+  --bg:#0b0f16; --panel:#121826; --panel2:#182031; --line:#232d42;
+  --ink:#e8edf7; --mut:#8d9ab4;
+  --crown:#d9a441; --walk:#79bcdd; --hot:#c8553d; --ok:#5fa87a;
+  --slot:#0e1420;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  -webkit-tap-highlight-color:transparent; overscroll-behavior:none;
+}
+#app{display:flex;flex-direction:column;height:100%;max-width:560px;margin:0 auto}
+
+/* ── шапка ─────────────────────────────────────────────────────────────── */
+.bar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);
+  border-bottom:1px solid var(--line);flex:0 0 auto}
+.bar .who{font-weight:600;letter-spacing:.02em}
+.bar .sp{flex:1}
+.pips{display:flex;gap:4px}
+.pip{width:9px;height:9px;border-radius:50%;background:#2a3448}
+.pip.on{background:var(--crown)}
+.pip.foe.on{background:var(--walk)}
+.rnd{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+
+/* ── стол ──────────────────────────────────────────────────────────────── */
+.table{flex:1 1 auto;overflow-y:auto;padding:6px 8px 0}
+.side{display:flex;flex-direction:column;gap:5px}
+.tot{display:flex;align-items:center;gap:8px;padding:2px 4px}
+.tot b{font-size:22px;font-variant-numeric:tabular-nums}
+.tot .nm{color:var(--mut);font-size:12px}
+.tot.you b{color:var(--crown)} .tot.foe b{color:var(--walk)}
+.tot .pass{font-size:11px;color:var(--hot);border:1px solid var(--hot);
+  border-radius:4px;padding:1px 5px}
+
+.row{display:flex;align-items:stretch;gap:6px;background:var(--slot);
+  border:1px solid var(--line);border-radius:8px;padding:5px;min-height:62px}
+.row.drop{border-color:var(--crown);background:#161f16}
+.row .lbl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;
+  color:var(--mut);text-transform:uppercase;letter-spacing:.12em;flex:0 0 12px;
+  display:flex;align-items:center;justify-content:center}
+.row .cards{display:flex;gap:5px;flex:1;overflow-x:auto}
+.row.wx{border-color:#3a4a63;background:#0d1622}
+.wicon{position:absolute;top:3px;right:5px;font-size:10px;color:var(--walk)}
+
+.c{position:relative;flex:0 0 46px;height:56px;border-radius:7px;
+  background:linear-gradient(180deg,var(--panel2),#0f1522);
+  border:1px solid var(--line);padding:3px;display:flex;flex-direction:column;
+  justify-content:space-between;cursor:pointer}
+.c .nm{font-size:8.5px;line-height:1.15;color:var(--ink);overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.c .pw{align-self:flex-end;font-size:15px;font-weight:700;
+  font-variant-numeric:tabular-nums}
+.c.you{border-color:#3a3220}
+.c.you .pw{color:var(--crown)}
+.c.foe .pw{color:var(--walk)}
+.c.gen{border-color:var(--crown);box-shadow:inset 0 0 0 1px rgba(217,164,65,.25)}
+.c.buff .pw{color:var(--ok)} .c.nerf .pw{color:var(--hot)}
+
+/* ── рука ──────────────────────────────────────────────────────────────── */
+.hand{flex:0 0 auto;background:var(--panel);border-top:1px solid var(--line);
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.hcards{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.h{flex:0 0 62px;height:84px;border-radius:8px;padding:5px;cursor:pointer;
+  background:linear-gradient(180deg,var(--panel2),#0f1522);border:1px solid var(--line);
+  display:flex;flex-direction:column;justify-content:space-between}
+.h.sel{border-color:var(--crown);transform:translateY(-6px);
+  box-shadow:0 4px 14px rgba(217,164,65,.2)}
+.h.mul{border-color:var(--hot);opacity:.75}
+.h .nm{font-size:9.5px;line-height:1.2;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.h .ft{display:flex;justify-content:space-between;align-items:flex-end}
+.h .kd{font-size:8px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.h .pw{font-size:17px;font-weight:700;color:var(--crown);
+  font-variant-numeric:tabular-nums}
+
+.acts{display:flex;gap:6px;margin-top:6px}
+button{font:inherit;color:var(--ink);background:var(--panel2);cursor:pointer;
+  border:1px solid var(--line);border-radius:8px;padding:9px 12px;flex:1}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--crown);color:#171100;border-color:var(--crown);font-weight:600}
+button.ghost{flex:0 0 auto}
+
+/* ── подсказка и итог ──────────────────────────────────────────────────── */
+.hint{padding:5px 10px;font-size:12px;color:var(--mut);min-height:22px;
+  display:flex;align-items:flex-start;gap:6px}
+.hint b{color:var(--ink);font-weight:600;flex:0 0 auto;white-space:nowrap}
+.hint .last{min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.log{padding:0 12px 8px;font-size:11px;color:var(--mut)}
+.log div{padding:1px 0;border-top:1px solid #161d2c}
+
+.veil{position:fixed;inset:0;background:rgba(6,9,14,.92);display:flex;
+  align-items:center;justify-content:center;padding:20px;z-index:50}
+.veil .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:20px;max-width:340px;width:100%;text-align:center}
+.veil h2{margin:0 0 6px;font-size:19px}
+.veil p{margin:0 0 14px;color:var(--mut);font-size:13px}
+.veil .row2{display:flex;gap:8px}
+.hidden{display:none!important}
+
+/* Знак карты: временное лицо, пока не нарисованы арты. */
+.med{display:inline-flex;align-items:center;justify-content:center;
+  border-radius:50%;font-weight:700;letter-spacing:.02em;
+  background:var(--mc,#2a3448);color:#0c1119;flex:0 0 auto}
+.med[data-line="ближний"]{--mc:#c98f4a}
+.med[data-line="дальний"]{--mc:#6fae9a}
+.med[data-line="осадная"]{--mc:#9b7fd0}
+.med[data-line="любая"]{--mc:#d9a441}
+.med[data-line=""]{--mc:#5c6b88}
+/* На столе и в руке медальон висит углом и не отнимает высоту у названия. */
+.c .med,.h .med{position:absolute;top:3px;right:3px;width:15px;height:15px;font-size:7.5px}
+.h{position:relative}
+.cc .med{width:22px;height:22px;font-size:9px}
+.med.big{width:38px;height:38px;font-size:14px;margin:0 auto 3px}
+
+/* Арт карты (Gemini, 02.11.2026): фоном, снизу затемнение под имя и силу. */
+.hasart{background-image:linear-gradient(180deg,rgba(8,10,16,0) 35%,rgba(8,10,16,.92) 100%),var(--art)!important;
+  background-size:cover!important;background-position:center 15%!important}
+.hasart>.med,.hasart .r>.med{display:none}
+.hasart .nm,.hasart .n{text-shadow:0 1px 2px #000,0 0 4px #000}
+.artbig{display:block;width:96px;height:144px;margin:0 auto 4px;border-radius:8px;
+  background:center/cover no-repeat;box-shadow:0 2px 10px rgba(0,0,0,.6)}
+
+/* ── конструктор колоды ────────────────────────────────────────────────── */
+#build{position:fixed;inset:0;background:var(--bg);z-index:60;display:flex;
+  flex-direction:column;max-width:560px;margin:0 auto}
+#build .top{display:flex;align-items:center;gap:8px;padding:10px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+#build .top b{font-size:16px;flex:1}
+#build .cnt{font-variant-numeric:tabular-nums;color:var(--mut);font-size:12px}
+#build .cnt.bad{color:var(--hot)} #build .cnt.good{color:var(--ok)}
+#build .list{flex:1;overflow-y:auto;padding:8px 12px 12px}
+#build h4{margin:14px 0 6px;font-size:11px;color:var(--mut);
+  text-transform:uppercase;letter-spacing:.1em}
+.brow{display:flex;align-items:center;gap:10px;padding:7px 0;
+  border-top:1px solid #161d2c}
+.brow .info{flex:1;min-width:0}
+.brow .t{font-size:13px}
+.brow .d{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.brow .p{font-size:15px;font-weight:700;color:var(--crown);
+  font-variant-numeric:tabular-nums;min-width:22px;text-align:right}
+.step{display:flex;align-items:center;gap:6px}
+.step button{flex:0 0 30px;padding:5px 0;text-align:center;border-radius:6px}
+.step span{min-width:16px;text-align:center;font-variant-numeric:tabular-nums}
+#build .bot{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:var(--panel);border-top:1px solid var(--line)}
+
+/* ── коллекция ─────────────────────────────────────────────────────────── */
+#coll{position:fixed;inset:0;background:var(--bg);z-index:60;display:flex;
+  flex-direction:column;max-width:560px;margin:0 auto}
+#coll .top{display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+#coll .top b{font-size:16px;flex:1}
+#coll .dust{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+#coll .list{flex:1;overflow-y:auto;padding:10px 12px 14px}
+#coll h4{margin:14px 0 8px;font-size:11px;color:var(--mut);
+  text-transform:uppercase;letter-spacing:.1em}
+.pack{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #161d2c}
+.pack .info{flex:1;min-width:0}
+.pack .t{font-size:13px}
+.pack .d{font-size:11px;color:var(--mut)}
+.pack button{flex:0 0 auto;padding:7px 12px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:7px}
+.cc{border-radius:8px;padding:6px;cursor:pointer;min-width:0;
+  background:linear-gradient(180deg,var(--panel2),#0f1522);
+  border:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+.cc.sel{outline:2px solid var(--crown);outline-offset:-2px}
+.cc .n{font-size:10px;line-height:1.2;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cc .r{display:flex;justify-content:space-between;align-items:center}
+.cc .tg{font-size:9px;text-transform:uppercase;letter-spacing:.05em}
+.cc .pw{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.cc .no{font-size:9px;color:var(--mut);font-variant-numeric:tabular-nums}
+.t0{--tc:#8d9ab4} .t1{--tc:#5fa87a} .t2{--tc:#4a8fd0}
+.t3{--tc:#9b6fd0} .t4{--tc:#e08a3c}
+.cc .tg,.cc .pw{color:var(--tc)}
+.cc{border-color:color-mix(in srgb,var(--tc) 40%,var(--line))}
+
+/* ── общая панель списков ──────────────────────────────────────────────── */
+#panel{position:fixed;inset:0;background:var(--bg);z-index:62;display:flex;
+  flex-direction:column;max-width:560px;margin:0 auto}
+#panel .top{display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+#panel .top b{font-size:16px;flex:1}
+#panel .dust{font-size:12px;color:var(--mut)}
+#panel .list{flex:1;overflow-y:auto;padding:10px 12px 14px}
+#panel h4{margin:14px 0 8px;font-size:11px;color:var(--mut);
+  text-transform:uppercase;letter-spacing:.1em}
+#panel .bot{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:var(--panel);border-top:1px solid var(--line)}
+.prow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #161d2c}
+.prow .info{flex:1;min-width:0}
+.prow .t{font-size:13px}
+.prow .d{font-size:11px;color:var(--mut)}
+/* реф-ссылка: целиком, выделяется одним тапом */
+.reflink{margin:2px 0 8px;padding:9px 10px;border-radius:8px;border:1px dashed var(--line);background:rgba(0,0,0,.28);
+  font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);word-break:break-all;user-select:all;-webkit-user-select:all;cursor:pointer}
+.prow .n{font-variant-numeric:tabular-nums;font-weight:700;color:var(--crown)}
+.prow button{flex:0 0 auto;padding:6px 10px}
+.win{color:var(--ok)} .lose{color:var(--hot)}
+
+/* ── вскрытие пака ─────────────────────────────────────────────────────── */
+#open{position:fixed;inset:0;background:#070a10;z-index:70;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+#open .say{position:absolute;top:14%;left:0;right:0;text-align:center;
+  font-size:17px;color:var(--mut);letter-spacing:.02em;transition:opacity .3s}
+#envelope{width:210px;height:270px;border-radius:10px 10px 4px 4px;
+  margin-bottom:-70px;touch-action:none;cursor:grab;position:relative;
+  background:linear-gradient(160deg,#e8b64a,#d07a2e 60%,#b8541f);
+  box-shadow:0 -8px 30px rgba(216,138,60,.25);
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px}
+#envelope .lbl{font-size:13px;font-weight:700;color:#5a2a08;
+  text-transform:uppercase;letter-spacing:.12em}
+#envelope .crest{font-size:44px;line-height:1}
+#envelope.torn{transition:transform .45s cubic-bezier(.4,0,.6,1),opacity .45s}
+/* Раскладка карты идёт инлайновым стилем, поэтому переворот вынесен во
+   внутренний слой: иначе он просто перебивался бы позиционированием. */
+.flyer{position:absolute;left:50%;top:50%;width:104px;height:132px;margin:-66px 0 0 -52px;
+  perspective:700px;transition:transform .55s ease,opacity .3s}
+.flyer .inner{position:absolute;inset:0;transform-style:preserve-3d;
+  transition:transform .5s ease}
+.flyer.up .inner{transform:rotateY(180deg)}
+.flyer .face,.flyer .back{position:absolute;inset:0;border-radius:10px;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  display:flex;flex-direction:column;justify-content:space-between;padding:8px}
+.flyer .back{background:linear-gradient(150deg,#243149,#131b2a);
+  border:1px solid #2e3d59;align-items:center;justify-content:center;font-size:38px}
+.flyer .face{background:linear-gradient(180deg,var(--panel2),#0f1522);
+  border:1px solid var(--tc);transform:rotateY(180deg)}
+.flyer .face .n{font-size:11px;line-height:1.2}
+.flyer .face .pw{font-size:22px;font-weight:700;color:var(--tc);text-align:right}
+.flyer .face .tg{font-size:9px;text-transform:uppercase;color:var(--tc)}
+.flyer .face .no{font-size:9px;color:var(--mut)}
+#open .done{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom));
+  left:20px;right:20px;display:flex;gap:8px;opacity:0;pointer-events:none;
+  transition:opacity .3s}
+#open .done.on{opacity:1;pointer-events:auto}
+
+/* ── оформление «Ампир», как окна Crownville 2.0 (Олег 02.11.2026) ─────────
+   Орех, золотые рамки с уголками и виньеткой, шрифты Philosopher и Forum
+   (файлы и орнаменты — из Новых Земель, ui/). Вернуть прежний вид: убрать блок. */
+@font-face{font-family:'Forum';font-weight:400;font-display:swap;src:url(ui/fonts/forum-400-cyrillic.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'Forum';font-weight:400;font-display:swap;src:url(ui/fonts/forum-400-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+2215}
+@font-face{font-family:'Philosopher';font-weight:400;font-display:swap;src:url(ui/fonts/philosopher-400-cyrillic.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'Philosopher';font-weight:400;font-display:swap;src:url(ui/fonts/philosopher-400-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+2215}
+@font-face{font-family:'Philosopher';font-weight:700;font-display:swap;src:url(ui/fonts/philosopher-700-cyrillic.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'Philosopher';font-weight:700;font-display:swap;src:url(ui/fonts/philosopher-700-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+2215}
+:root{
+  --bg:#120d07; --panel:#21180d; --panel2:#2c2011; --line:rgba(201,162,74,.32);
+  --ink:#f3e3bd; --mut:#b9a27a; --crown:#f1c75a; --walk:#b98cff; --slot:#170f08;
+  --gold:#c9a24a; --gold2:#f4dc92;
+}
+body{font-family:'Philosopher',Georgia,'Times New Roman',serif;
+  background:radial-gradient(ellipse at 50% 30%,#2b1e0f 0%,#150e07 62%,#0a0703 100%) fixed}
+h2,h4,.bar .who,#build .top b,#coll .top b,#panel .top b,.veil h2{font-family:'Forum',Georgia,'Times New Roman',serif;
+  font-weight:400;letter-spacing:.06em;color:var(--gold2)}
+/* Окно «Ампир»: орех, двойная золотая рамка, уголки, виньетка под заголовком */
+.emp,.veil .box{background:url(ui/orn-tl.webp) left 3px top 3px/34px no-repeat,url(ui/orn-tr.webp) right 3px top 3px/34px no-repeat,
+  url(ui/orn-bl.webp) left 3px bottom 3px/34px no-repeat,url(ui/orn-br.webp) right 3px bottom 3px/34px no-repeat,
+  linear-gradient(180deg,rgba(44,31,17,.96),rgba(19,14,8,.98)),#1c140b;
+  border:1px solid var(--gold);border-radius:8px;
+  box-shadow:inset 0 0 0 3px rgba(16,11,6,.92),inset 0 0 0 4px rgba(201,162,74,.5),0 10px 34px rgba(0,0,0,.62)}
+.veil{background:rgba(8,5,2,.86)}
+.veil .box{padding:24px 22px 22px}
+.veil h2{font-size:22px;padding-bottom:18px;margin-bottom:10px;
+  background:url(ui/orn-div.webp) center bottom/170px auto no-repeat}
+.veil p{color:var(--mut)}
+.veil a{color:var(--gold2)!important}
+/* Кнопки: тёмный орех с золотой каймой; главная — золото */
+button{font-family:'Philosopher',Georgia,serif;color:var(--ink);border:1px solid rgba(201,162,74,.55);border-radius:6px;
+  background:linear-gradient(180deg,#3a2a15,#22180c);box-shadow:inset 0 1px 0 rgba(244,220,146,.12)}
+button.primary{background:linear-gradient(180deg,#f4dc92,#c9912e);color:#2a1906;border-color:var(--gold2);
+  font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px rgba(0,0,0,.4)}
+select{font-family:'Philosopher',Georgia,serif!important;background:#22180c!important;color:var(--ink)!important;
+  border:1px solid rgba(201,162,74,.55)!important}
+/* Шапка и низ стола */
+.bar,.hand,#build .top,#coll .top,#panel .top,#build .bot,#coll .bot,#panel .bot{
+  background:linear-gradient(180deg,rgba(44,31,17,.97),rgba(24,17,9,.98))!important;border-color:rgba(201,162,74,.45)!important}
+.bar{box-shadow:0 1px 0 rgba(244,220,146,.12)}
+.pip{background:#3a2c18;box-shadow:inset 0 0 0 1px rgba(201,162,74,.4)}
+.pip.on{background:var(--crown)} .pip.foe.on{background:var(--walk)}
+.rnd{color:var(--gold2);font-family:'Forum',Georgia,serif}
+/* Линии стола: тёмные ниши с тонкой золотой каймой */
+.row{background:linear-gradient(180deg,rgba(23,15,8,.92),rgba(14,9,4,.92));border-color:rgba(201,162,74,.28);border-radius:6px;
+  box-shadow:inset 0 0 12px rgba(0,0,0,.55)}
+.row.drop{border-color:var(--gold2);background:rgba(60,44,16,.6)}
+.row.wx{background:linear-gradient(180deg,rgba(28,34,48,.85),rgba(14,18,26,.9));border-color:rgba(150,180,220,.45)}
+.row .lbl{color:var(--gold);font-family:'Forum',Georgia,serif}
+/* Карты: золотая рамка, у генералов — двойная */
+.c,.h,.cc{border-color:rgba(201,162,74,.6)!important;border-radius:6px;background-color:#2c2011}
+.c.gen,.h.sel{border-color:var(--gold2)!important;box-shadow:0 0 0 1px rgba(244,220,146,.35),0 0 10px rgba(241,199,90,.25)}
+.c .pw,.h .pw{text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.8)}
+.cc{border-color:color-mix(in srgb,var(--tc) 55%,var(--gold))!important}
+.tot .pass{color:#ff9a7a;border-color:#ff9a7a}
+.log div{border-top-color:rgba(201,162,74,.12)}
+/* Списки и строки */
+#build h4,#coll h4,#panel h4{color:var(--gold);font-size:14px;letter-spacing:.08em;text-transform:none;
+  padding-bottom:12px;background:url(ui/orn-div.webp) left bottom/130px auto no-repeat}
+.brow,.pack,.prow{border-top-color:rgba(201,162,74,.15)}
+#build,#coll,#panel{background:radial-gradient(ellipse at 50% 20%,#2b1e0f 0%,#150e07 70%,#0a0703 100%)}
+/* Вскрытие пака: конверт — золотой, рубашка карты — орех */
+#open{background:radial-gradient(ellipse at 50% 40%,#2b1e0f 0%,#0a0703 75%)}
+#open .say{font-family:'Forum',Georgia,serif;color:var(--gold2)}
+.flyer .back{background:linear-gradient(150deg,#3a2a15,#1c140b);border:1px solid var(--gold);
+  box-shadow:inset 0 0 0 3px rgba(16,11,6,.9),inset 0 0 0 4px rgba(201,162,74,.5)}
+.flyer .face{background:linear-gradient(180deg,#2c2011,#1a1209)}
+/* Меню: окно прокручивается, если не влезает; кнопки — сеткой в две колонки */
+.veil{padding:10px;overflow-y:auto;align-items:safe center}
+.veil .box{max-width:min(560px,100%);margin:auto 0}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* торги между раундами: поверх стола, стол виден сквозь затемнение */
+#betbox{position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:45;padding:12px}
+#betbox .bb{background:var(--panel);border:1px solid var(--gold2,#d9a441);border-radius:14px;padding:14px 18px;width:min(460px,96vw);text-align:center}
+#betbox .bt{font-family:'Forum',Georgia,serif;color:var(--gold2,#d9a441);font-size:18px;letter-spacing:.04em;margin-bottom:6px}
+#betbox p{margin:0 0 8px;font-size:13px;color:var(--mut)} #betbox p b{color:var(--ink)}
+#betbox .bs{color:var(--ink);font-size:14px}
+#betbox .bbtn{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 8px}
+#betbox .bbtn button{flex:1 1 30%;padding:10px 8px;font-size:14px}
+#betbox .bbtn .fold{border-color:#a5483c;color:#e0897d}
+#betbox .note{font-size:11px;margin:0}
+.potchip{color:var(--gold2,#d9a441);font-weight:600}
+/* главный экран: две колонки в горизонтали, одна — в узком окне */
+.veil .box.wide{max-width:800px;max-height:calc(100vh - 16px);overflow:auto;text-align:left}
+.home{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.home h2{text-align:left}
+.home h4{margin:12px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--crown)}
+.home .hcol>h4:first-child{margin-top:2px}
+.home p{margin:0 0 8px}
+.home .hside{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.home .hside button{padding:13px 8px;font-size:15px;font-weight:600}
+.home .row2{display:flex;gap:8px}
+.home .row2 button{flex:1}
+.home .hvid{padding:12px 8px;font-size:14px}
+.home .reflink{margin:0 0 6px;padding:7px 9px}
+.home .note{font-size:11px;color:var(--mut);margin:4px 0 0}
+@media (max-width:620px){.home{grid-template-columns:1fr;gap:4px}}
+.mgrid button{padding:9px 8px;font-size:13px}
+@media (max-height:500px){.veil .box{padding:16px 18px}.veil h2{font-size:19px;padding-bottom:14px}.veil p{margin-bottom:10px}}
+/* ── видео-правила: во весь экран поверх игры ── */
+#rvid{position:fixed;inset:0;z-index:60;background:#000;display:flex;align-items:center;justify-content:center}
+#rvid video{width:100%;height:100%;object-fit:contain;background:#000}
+#rvid .rvx{position:absolute;top:calc(8px + var(--tg-safe-top,0px));right:12px;width:40px;height:40px;padding:0;border-radius:50%;
+  font-size:18px;line-height:38px;background:rgba(20,14,6,.75);border:1px solid var(--line);color:var(--ink)}
+/* ── урок «Правила игры»: подсветка части стола и окно-пояснение ── */
+#tut{position:fixed;inset:0;z-index:80}
+#tut .hole{position:fixed;border:2px solid var(--gold2);border-radius:8px;pointer-events:none;
+  box-shadow:0 0 0 9999px rgba(8,5,2,.72),0 0 18px rgba(241,199,90,.55);transition:all .35s ease}
+#tut .hole.none{left:50%!important;top:50%!important;width:0!important;height:0!important;border-width:0}
+#tut .tbox{position:fixed;left:50%;transform:translateX(-50%);width:min(560px,94vw);padding:14px 18px 12px;text-align:center}
+#tut .tbox.top{top:8px} #tut .tbox.bot{bottom:8px}
+#tut .tbox p{margin:0 0 10px;font-size:14px;line-height:1.45;color:var(--ink)}
+#tut .tbox .tn{font-family:'Forum',Georgia,serif;color:var(--gold2);font-size:13px;letter-spacing:.06em;margin-bottom:6px}
+#tut .tbox .row2{display:flex;gap:8px}
+#tut .tbox button{padding:7px 10px;font-size:13px}
+#tut .tbox .snd{flex:0 0 auto;font-size:12px;color:var(--mut)}
+.tut-new{animation:tutPop .7s ease}
+@keyframes tutPop{0%{transform:translateY(60px) scale(.6);opacity:0}100%{transform:none;opacity:1}}
+/* Арабский: справа налево, но стол и рука остаются в прежнем порядке линий */
+html[dir="rtl"] .row,html[dir="rtl"] .hcards{direction:ltr}
+/* «Наши игры» (Олег 20.11.2026) */
+.glrow{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 0 12px}
+.glrow .gl-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--crown)}
+.glrow .gl-list{display:grid;grid-template-columns:repeat(6,minmax(0,62px));gap:4px;justify-content:center;width:100%}
+.glrow .gl-it{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:0;margin:0;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer;box-shadow:none;-webkit-tap-highlight-color:transparent}
+.glrow .gl-it img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid rgba(217,164,65,.8);box-shadow:0 2px 6px rgba(0,0,0,.5);box-sizing:border-box}
+.glrow .gl-it:active img{transform:scale(.93)}
+.glrow .gl-it span{font-size:9px;line-height:1.1;text-align:center;white-space:nowrap}
+/* ── карта крупно (тап) и погода на столе (05.12.2026) ─────────────────── */
+.h,.c,#zoom{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#zoom{position:fixed;inset:0;z-index:48;background:rgba(8,5,2,.95);display:flex;align-items:center;
+  justify-content:center;gap:18px;cursor:pointer;
+  padding:calc(8px + var(--tg-safe-top,0px)) 14px calc(8px + env(safe-area-inset-bottom))}
+#zoom .zimg{flex:0 0 auto;height:100%;max-height:894px;aspect-ratio:600/894;max-width:58vw;
+  background:center/contain no-repeat}
+#zoom .zside{flex:0 1 340px;min-width:0;max-height:100%;overflow:auto;text-align:left}
+#zoom .zn{font-family:'Forum',Georgia,serif;color:var(--gold2);font-size:24px;line-height:1.15}
+#zoom .zk{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin:2px 0 8px}
+#zoom .zp{font-size:18px;font-weight:700;color:var(--crown);margin-bottom:6px}
+#zoom .zp small{font-size:13px;font-weight:400;color:var(--mut)}
+#zoom .zt{font-size:17px;line-height:1.4}
+#zoom .zw{margin-top:8px;font-size:13px;color:#a9d4f5}
+#zoom .zh{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;color:var(--gold2)}
+@media (orientation:portrait){
+  #zoom{flex-direction:column;gap:10px}
+  #zoom .zimg{height:auto;width:min(92vw,40vh);max-width:none}
+  #zoom .zside{flex:0 1 auto;text-align:center;width:100%;max-width:420px}
+}
+.row{position:relative;overflow:hidden}
+.row.wx{border:2px solid #8fc4ee;box-shadow:inset 0 0 22px rgba(120,185,240,.45)}
+.row.wx.drop{border-color:var(--gold2);box-shadow:0 0 0 2px var(--gold2),inset 0 0 22px rgba(241,199,90,.4)}
+.row.wx::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:.55;
+  animation:wxFall 2.4s linear infinite}
+.row.wx-snow::after{background-image:radial-gradient(circle,#fff 1.4px,transparent 2px),
+  radial-gradient(circle,#dff0ff 1px,transparent 1.6px);background-size:34px 40px,22px 28px}
+.row.wx-fog{box-shadow:inset 0 0 30px rgba(200,215,230,.55)}
+.row.wx-fog::after{background:repeating-linear-gradient(90deg,rgba(215,228,240,0),rgba(215,228,240,.45) 60px,
+  rgba(215,228,240,0) 120px);animation:wxFog 6s linear infinite}
+.row.wx-hail::after{background-image:radial-gradient(circle,#bfe4ff 2.2px,transparent 3px);
+  background-size:38px 34px;animation:wxFall .8s linear infinite}
+@keyframes wxFall{from{background-position:0 0,0 0}to{background-position:34px 120px,-22px 84px}}
+@keyframes wxFog{from{background-position:0 0}to{background-position:120px 0}}
+.wicon{z-index:2;pointer-events:none;background:rgba(10,20,34,.9);border:1px solid #8fc4ee;border-radius:10px;
+  padding:1px 8px;font-size:11px;color:#d6ecff;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.row.wx::after{animation:none}}
+
+/* ── опыт: рука вертикальной полосой у края экрана ────────────────────────
+   Включается классом vhand (правый край) или vhand+hleft (левый) на <html>,
+   только в портретной ориентации. Стол сужается, кнопки остаются внизу,
+   все десять карт видны в полосе сразу; на очень низком экране полоса листается. */
+@media (orientation:portrait){
+html.vhand #app{display:grid;grid-template-columns:minmax(0,1fr) 68px;grid-template-rows:auto minmax(0,1fr) auto}
+html.vhand.hleft #app{grid-template-columns:68px minmax(0,1fr)}
+html[dir="rtl"].vhand #app{direction:ltr}
+html[dir="rtl"].vhand .bar,html[dir="rtl"].vhand .acts,html[dir="rtl"].vhand .table{direction:rtl}
+html.vhand .bar{grid-column:1/-1}
+html.vhand .table{grid-column:1;grid-row:2;min-width:0;min-height:0;padding-right:4px}
+html.vhand.hleft .table{grid-column:2;padding-left:4px;padding-right:8px}
+html.vhand .hand{display:contents}
+html.vhand .hcards{grid-column:2;grid-row:2;flex-direction:column;justify-content:flex-end;overflow-y:auto;overflow-x:hidden;
+  min-height:0;padding:6px 5px;gap:4px;
+  background:linear-gradient(180deg,rgba(40,24,11,.96),rgba(20,11,5,.98));border-left:3px solid #7a5c2e}
+html.vhand.hleft .hcards{grid-column:1;border-left:0;border-right:1px solid var(--line)}
+html.vhand .h{flex:1 1 0;min-height:44px;max-height:84px;height:auto;padding:3px 4px 3px}
+html.vhand .h .ft{justify-content:flex-end}
+html.vhand .h .nm{font-size:8.5px;line-height:1.15;-webkit-line-clamp:2}
+html.vhand .h .kd{display:none}
+html.vhand .h .pw{font-size:14px}
+html.vhand .h.sel{transform:translateX(-5px)}
+html.vhand.hleft .h.sel{transform:translateX(5px)}
+html.vhand .c{flex-basis:40px;height:50px}
+html.vhand .row{min-height:56px}
+html.vhand .acts{grid-column:1/-1;grid-row:3;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+  background:var(--panel);border-top:1px solid var(--line)}
+}
+
+/* кнопка выхода в зал со столами (07.12) */
+.hallbtn{flex:0 0 auto;width:30px;height:26px;margin-right:6px;padding:0;border-radius:8px;border:1px solid rgba(233,196,106,.5);background:rgba(20,12,6,.6);color:#e9c46a;font-size:16px;line-height:1;cursor:pointer}
+</style>
+<style id="mul-style">
+#btnMul.glow{box-shadow:0 0 0 2px #ffd97a,0 0 14px 3px rgba(255,200,80,.55)}
+.h.mul{opacity:.5;filter:grayscale(.6)}
+.h.mul::after{content:"↻";position:absolute;left:50%;top:38%;translate:-50% -50%;font-size:34px;line-height:1;color:#ffd97a;text-shadow:0 0 6px #000,0 0 2px #000;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <button class="hallbtn" onclick="hallGo()" title="Зал">&#8962;</button>
+    <span class="who" id="foeName">Орда Сурмага</span>
+    <span class="pips" id="foePips"></span>
+    <span class="sp"></span>
+    <span class="rnd" id="rnd">Раунд 1</span><span class="rnd" id="clock"></span>
+    <span class="sp"></span>
+    <span class="pips" id="youPips"></span>
+    <span class="who" id="youName">Crownville</span>
+  </div>
+
+  <div class="table" id="table">
+    <div class="tot foe"><b id="foeTot">0</b><span class="nm" id="foeInfo"></span>
+      <span class="pass hidden" id="foePass">пас</span></div>
+    <div class="side" id="foeBoard"></div>
+    <div class="hint" id="hint"></div>
+    <div class="side" id="youBoard"></div>
+    <div class="tot you"><b id="youTot">0</b><span class="nm" id="youInfo"></span>
+      <span class="pass hidden" id="youPass">пас</span></div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="hand">
+    <div class="hcards" id="hand"></div>
+    <div class="acts">
+      <button id="btnLeader">Способность лидера</button>
+      <button id="btnPass">Спасовать</button>
+      <button id="btnMul" class="primary hidden">Оставить руку</button>
+      <button id="btnResign" class="ghost hidden" title="Сдаться">Сдаться</button>
+    </div>
+  </div>
+</div>
+
+<div id="zoom" class="hidden"></div>
+
+<div class="veil" id="veil">
+  <div class="box" id="veilBox"></div>
+</div>
+
+<div id="build" class="hidden">
+  <div class="top"><b id="buildTitle">Колода</b><span class="cnt" id="buildCnt"></span></div>
+  <div class="list" id="buildList"></div>
+  <div class="bot">
+    <button onclick="buildClose()">Назад</button>
+    <button class="primary" id="buildSave" onclick="buildSave()">Сохранить</button>
+  </div>
+</div>
+
+<div id="coll" class="hidden">
+  <div class="top"><b>Сундук</b><span class="dust" id="collDust"></span></div>
+  <div class="list" id="collList"></div>
+  <div class="bot" style="display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)">
+    <button onclick="collClose()">Назад</button>
+    <button onclick="swapOpen()">Обмен</button>
+    <button id="btnMerge" onclick="doMerge()">Слить</button>
+    <button id="btnBurn" onclick="doBurn()">Сжечь</button>
+  </div>
+</div>
+
+<div id="panel" class="hidden">
+  <div class="top"><b id="panelTitle">·</b><span class="dust" id="panelSub"></span></div>
+  <div class="list" id="panelList"></div>
+  <div class="bot">
+    <button onclick="panelClose()">Назад</button>
+    <button class="primary hidden" id="panelAct">·</button>
+  </div>
+</div>
+
+<div id="open" class="hidden">
+  <div class="say" id="openSay">Смахните, чтобы открыть</div>
+  <div id="envelope"><div class="crest">👑</div><div class="lbl" id="envLbl">Пак</div></div>
+  <div class="done" id="openDone">
+    <button onclick="openFinish()">Готово</button>
+    <button class="primary" onclick="openFinish(true)">Вся коллекция</button>
+  </div>
+</div>
+
+<script>
+const LINES = ['ближний','дальний','осадная'];
+const WEATHER = {'Метель':'ближний','Ледяной туман':'дальний','Град':'осадная'};
+const SIDE_NAME = {crown:'Crownville', walkers:'Орда Сурмага'};
+const $ = (id) => document.getElementById(id);
+
+// Медальон карты: две буквы из названия. Это временное лицо вместо арта,
+// но, в отличие от эмодзи, оно рисуется на любом устройстве.
+const ART = {"Страж Короны": "crown_warden", "Лесной Страж": "forest_warden", "Grand Steward": "grand_steward", "Supreme Commander": "supreme_commander", "Пехотинец": "footman", "Латник": "man_at_arms", "Копейщик": "spearman", "Лучник": "archer", "Арбалетчик": "crossbowman", "Конница": "cavalry", "Катапульта": "catapult", "Требушет": "trebuchet", "Око Сурмага": "eye_of_surmag", "Король Могильника": "graveyard_lord", "Некромант": "necromancer", "Василиск": "basilisk", "Скелет": "skeleton", "Светящийся волк": "glowing_wolf", "Люмин": "lumin", "Нафт": "naft", "Морак": "morak", "Мокрица": "woodlouse", "Метель": "blizzard", "Ледяной туман": "frost_fog", "Град": "hail", "Ясное небо": "clear_skies", "Горн сбора": "rally_horn", "Костёр приказов": "pyre_of_orders", "Знамя Crownville": "banner", "Сердце Гидры-10": "hydra_heart", "Приказ: Сомкнуть строй": "order_close_ranks", "Приказ: Залп": "order_volley", "Приказ: Осадный лагерь": "order_siege_camp", "Приказ: Зов Могильника": "order_graveyard_call", "Приказ: Тьма Сурмага": "order_darkness", "Приказ: Клятва короне": "order_oath"};
+// Ставит арт фоном на элемент карты, если картинка есть.
+function cardArt(el, c) {
+  const a = ART[c && c.name];
+  if (!a) return;
+  el.classList.add('hasart');
+  el.style.setProperty('--art', 'url(art/' + a + '.webp)');
+}
+function med(c, cls) {
+  // Буквы берём из того имени, которое игрок видит, иначе в английском на
+  // карте «Crossbowman» красовалось бы «АР».
+  const name = cn(c.name).replace(/^(Приказ|Order):\s*/, '');
+  const w = name.split(/[\s-]+/).filter(Boolean);
+  let t = w.length > 1 ? (w[0][0] + w[1][0]) : name.slice(0, 2);
+  return '<span class="med ' + (cls || '') + '" data-line="' + (c.line || '') + '">'
+    + t.toUpperCase() + '</span>';
+}
+let S = null, MID = null, sel = null, mulSet = new Set(), busy = false;
+let poll = null, side = 'crown';
+
+const tg = window.Telegram && window.Telegram.WebApp;
+// 07.12: игра открывается из зала со столами во весь экран — не выходим из полного режима (иначе Telegram сжимает окно наполовину)
+if (tg) { try { tg.ready(); tg.expand();
+  if (tg.isVersionAtLeast && tg.isVersionAtLeast('7.7') && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+  // полный экран — только по кнопке игрока (/play/fs.js)
+} catch(e){} }
+// из дуэли — назад в зал со столами (во время партии спрашиваем)
+function hallGo() {
+  const go = () => location.href = '/play/stage-v4n8/hall/' + location.hash;
+  const app = document.getElementById('app'), playing = S && !S.over && app && app.offsetParent !== null;
+  if (!playing) return go();
+  const q = t('Выйти в зал? Партия будет прервана');
+  try { if (tg && tg.showConfirm && tg.isVersionAtLeast && tg.isVersionAtLeast('6.2')) return tg.showConfirm(q, ok => ok && go()); } catch (e) {}
+  if (confirm(q)) go();
+}
+window.hallGo = hallGo;
+const INIT = (tg && tg.initData) || '';
+
+// ── язык интерфейса ──────────────────────────────────────────────────────
+// Интерфейс — на языке игрока (те же 14 языков, что в Crownville 1 и 2).
+// Карты — только русские или английские: русские для ru/uk/be/kk, остальным
+// английские. В меню игрок может переключить и то, и другое.
+const LANGS = ['ru', 'en', 'uk', 'es', 'pt', 'de', 'tr', 'ar', 'zh', 'ja', 'ko', 'hi', 'id', 'vi'];
+const LANG_NAMES = { ru: 'Русский', en: 'English', uk: 'Українська', es: 'Español', pt: 'Português',
+  de: 'Deutsch', tr: 'Türkçe', ar: 'العربية', zh: '中文', ja: '日本語', ko: '한국어', hi: 'हिन्दी',
+  id: 'Bahasa Indonesia', vi: 'Tiếng Việt' };
+const TG_LC = String((tg && tg.initDataUnsafe && tg.initDataUnsafe.user
+  && tg.initDataUnsafe.user.language_code) || navigator.language || 'ru').slice(0, 2).toLowerCase();
+let LANG = '';
+try { LANG = localStorage.getItem('cc_lang') || ''; } catch (e) {}
+if (!LANGS.includes(LANG)) LANG = /^(be|kk)$/.test(TG_LC) ? 'ru' : LANGS.includes(TG_LC) ? TG_LC : 'en';
+let CL = '';
+try { CL = localStorage.getItem('cc_cards') || ''; } catch (e) {}
+if (CL !== 'ru' && CL !== 'en') CL = /^(ru|uk)$/.test(LANG) || /^(ru|uk|be|kk)$/.test(TG_LC) ? 'ru' : 'en';
+document.documentElement.lang = LANG;
+if (LANG === 'ar') document.documentElement.dir = 'rtl';
+function setLang(l) { try { localStorage.setItem('cc_lang', l); } catch (e) {} location.reload(); }
+function setCards(l) { try { localStorage.setItem('cc_cards', l); } catch (e) {} location.reload(); }
+window.setLang = setLang; window.setCards = setCards;
+
+// ── опыт: рука вертикальной полосой у края экрана ────────────────────────
+// Обычная раскладка (карты внизу) не тронута: класс вешается на <html> только
+// по выбору игрока. Ссылка ?hand=right|left действует на один просмотр; выбор
+// в меню и вход по ссылке в Телеграме (startapp=HAND или HANDL — левый край)
+// запоминаются.
+let HAND = '';
+try { HAND = localStorage.getItem('cc_hand') || ''; } catch (e) {}
+const HQ = /[?&]hand=(right|left|bottom)/i.exec(location.search);
+if (HQ) HAND = HQ[1].toLowerCase() === 'bottom' ? '' : HQ[1].toLowerCase();
+function applyHand() {
+  document.documentElement.classList.toggle('vhand', HAND === 'right' || HAND === 'left');
+  document.documentElement.classList.toggle('hleft', HAND === 'left');
+}
+function setHand(v) {
+  HAND = v; try { localStorage.setItem('cc_hand', v); } catch (e) {}
+  applyHand(); menu();
+}
+window.setHand = setHand;
+applyHand();
+// 07.12 «как на превью»: телефон лёжа — дуэль на деревянном столе: ряды карт лежат на столе, рука веером снизу
+function tableMode() { document.documentElement.classList.toggle('tbl', innerWidth > innerHeight && !document.documentElement.classList.contains('vhand')); }
+tableMode(); addEventListener('resize', tableMode);
+// лидеры по бокам стола: картинка по стороне (Корона — главнокомандующий, Орда — некромант)
+(function leads() {
+  const mk = cls => { const d = document.createElement('div'); d.className = 'lead ' + cls; document.body.appendChild(d); return d; };
+  const you = mk('you'), foe = mk('foe'), art = sd => 'url(art/' + (sd === 'walkers' ? 'necromancer' : 'supreme_commander') + '.webp)';
+  setInterval(() => {
+    const on = Boolean(S && S.you);
+    const ys = (S && S.you && S.you.side) || side, fs = ys === 'walkers' ? 'crown' : 'walkers';
+    you.style.backgroundImage = art(ys); foe.style.backgroundImage = art(fs);
+    you.style.visibility = foe.style.visibility = on ? 'visible' : 'hidden';
+  }, 700);
+})();
+
+// Словарь языка: ключ — русская фраза целиком, {x} — подстановки.
+// Русскому словарь не нужен; файлы лежат в i18n/<язык>.json.
+const I18N_VER = 12;   // поднять при правке файлов словаря, чтобы не взялся старый из кэша
+let DICT = {};
+const DICT_READY = LANG === 'ru' ? Promise.resolve()
+  : fetch('i18n/' + LANG + '.json?v=' + I18N_VER).then((r) => r.json())
+    .then((j) => { DICT = j || {}; }).catch(() => {});
+function t(key, v) {
+  let s = DICT[key] || key;
+  if (v) s = s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m));
+  return s;
+}
+// Сервер пишет по-русски. Переводим целиком, а сообщения с числом в хвосте
+// («Не хватает пыли: нужно 30») — по известному началу.
+const SRV_PREFIX = ['Не хватает пыли: нужно ', 'Бесплатный пак будет доступен через ', 'Не те карты: нужны «',
+  'Нужно отдать ровно ', 'Нужно ровно ', 'нет такой карты: ', 'в коллекции не хватает: '];
+function tMsg(msg) {
+  msg = String(msg == null ? '' : msg);
+  if (DICT[msg]) return DICT[msg];
+  for (const k of SRV_PREFIX) if (msg.startsWith(k) && DICT[k]) return DICT[k] + msg.slice(k.length);
+  return msg;
+}
+
+// Имена и тексты карт — на языке карт.
+const cn = (name) => (CL === 'en' && POOL && POOL.en && POOL.en.cards[name])
+  ? POOL.en.cards[name].name : String(name || '');
+function cardText(c) {
+  if (CL === 'en' && POOL && POOL.en && POOL.en.cards[c.name]) return POOL.en.cards[c.name].text;
+  return c.text || '';
+}
+function leaderName(sd) {
+  if (CL === 'en' && POOL && POOL.en && POOL.en.leaders && POOL.en.leaders[sd]) return POOL.en.leaders[sd].name;
+  return POOL && POOL.leaders && POOL.leaders[sd] ? POOL.leaders[sd].name : '';
+}
+const sideName = (sd) => t(SIDE_NAME[sd] || sd);
+
+// Готовый экран: переводим неизменную разметку (кнопки, заголовки).
+function localize(root) {
+  if (!root || LANG === 'ru') return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const todo = [];
+  while (w.nextNode()) todo.push(w.currentNode);
+  for (const n of todo) {
+    const k = n.nodeValue.trim();
+    if (k && DICT[k]) n.nodeValue = n.nodeValue.replace(k, DICT[k]);
+  }
+  for (const el of root.querySelectorAll('[title]')) if (DICT[el.title]) el.title = DICT[el.title];
+}
+
+// ── журнал партии ────────────────────────────────────────────────────────
+// Сервер шлёт события, а не готовые фразы: так они переводятся и, главное,
+// показываются правильно каждому игроку. Раньше обоим писалось «Вы выложили».
+const LOG = {
+  play: (e) => {
+    const base = t(e.mine ? 'Вы выложили: {card}' : 'Соперник выложил: {card}', e);
+    const fx = e.fx ? fxText(e) : '';
+    return fx ? base + ' — ' + fx : base;
+  },
+  pass: (e) => t(e.mine ? 'Вы спасовали' : 'Соперник спасовал'),
+  round: (e) => t(e.mine ? 'Раунд за вами: {a} против {b}' : 'Раунд за соперником: {a} против {b}', e),
+  roundTie: (e) => t('Ничья в раунде: {a}', e),
+  byScore: (e) => t('Раунды поровну, решает сумма очков: {a} против {b}', e),
+  match: (e) => t(e.k == null ? 'Ничья' : e.mine ? 'Матч ваш' : 'Матч за соперником'),
+  newRound: (e) => t('Раунд {n}', e),
+  shade: () => t('Мокрица пала: все Скелеты получили +1'),
+  snipe: (e) => t('Арбалетчик снял 1 силу: {card}', e),
+  charge: (e) => t('Конница снесла 2 силы: {card}', e),
+  herald: () => t('Люмин ослабил линию врага'),
+  double: (e) => t('Supreme Commander удвоил: {card}', e),
+  raiseSkeleton: () => t('Некромант поднял Скелета'),
+  seer: () => t('Око Сурмага подтасовало колоду'),
+  storm: (e) => t('Василиск бесплатно вызвал: {card}', e),
+  horn: (e) => t('Горн сбора удвоил линию: {line}', e),
+  pyre: (e) => t('Костёр приказов сжёг сильнейших ({n})', e),
+  banner: (e) => t('Знамя поднято на линии: {line}', e),
+  heart: (e) => t('Сердце Гидры вернуло в руку: {card}', e),
+  kingBack: (e) => t('Король Crownville вернул в строй: {card}', e),
+  kingRaise: (e) => t('Сурмаг поднял павшего как Скелета: {card}', e),
+  timeoutPass: (e) => t(e.mine ? 'Ваше время вышло: засчитан пас' : 'Время соперника вышло: пас'),
+  timeoutLoss: (e) => t(e.mine ? 'Вам засчитано поражение за простой' : 'Сопернику засчитано поражение'),
+  resign: (e) => t(e.mine ? 'Вы сдались' : 'Соперник сдался'),
+  ante: (e) => t('Анте по {n} CROWN, в банке {pot}', e),
+  betCheck: (e) => t(e.mine ? 'Вы продолжили без подъёма' : 'Соперник продолжил без подъёма'),
+  betCall: (e) => t(e.mine ? 'Вы ответили {n} CROWN, в банке {pot}' : 'Соперник ответил {n} CROWN, в банке {pot}', e),
+  betRaise: (e) => t(e.mine ? 'Вы подняли на {n} CROWN, в банке {pot}' : 'Соперник поднял на {n} CROWN, в банке {pot}', e),
+  betDone: (e) => t('Торги закрыты, в банке {pot} CROWN', e),
+  betTimeout: (e) => t(e.mine ? 'Ваше время на ставку вышло' : 'Время соперника на ставку вышло'),
+  fold: (e) => t(e.mine ? 'Вы сбросили: партия и банк сопернику' : 'Соперник сбросил: партия и банк ваши'),
+};
+
+function logLine(e) {
+  if (typeof e === 'string') return e;      // записи из партий до этого обновления
+  const f = LOG[e.t];
+  if (!f) return '';
+  // src — имя карты как на сервере (по-русски): по нему узнаётся способность карты.
+  return f(Object.assign({}, e, { card: e.card ? cn(e.card) : e.card, src: e.card, line: e.line ? t(e.line) : e.line }));
+}
+
+// ── что карта сделала ───────────────────────────────────────────────────
+// Сервер присылает с ходом fx: у каких юнитов и насколько изменилась сила.
+// Отдельные записи об эффекте («Арбалетчик снял 1 силу») теперь входят в строку
+// самого хода, поэтому отдельно не показываются.
+const FX_INSIDE = { snipe: 1, charge: 1, herald: 1, double: 1, raiseSkeleton: 1, seer: 1,
+  storm: 1, horn: 1, pyre: 1, banner: 1, heart: 1, shade: 1 };
+
+function logList() {
+  const L = S.log, out = [];
+  for (let i = 0; i < L.length; i++) {
+    const e = L[i];
+    if (typeof e !== 'string') {
+      const nx = L[i + 1];
+      if (FX_INSIDE[e.t] && nx && typeof nx !== 'string' && nx.t === 'play' && nx.k === e.k && nx.fx) continue;
+    }
+    const s = logLine(e);
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+// Свойство карты одной строкой — на случай, когда ход ничего на столе не поменял
+// (некого поднимать, на линии нет подходящих юнитов).
+const CARD_ACT = {
+  'Страж Короны': 'Пехотинцы его линии +1',
+  'Лесной Страж': 'Лучники его линии +1',
+  'Grand Steward': 'генерал любой линии',
+  'Supreme Commander': 'удваивает свою осадную машину',
+  'Латник': 'Конница врага бьёт слабее на 1',
+  'Копейщик': '+2 рядом с другим Копейщиком',
+  'Арбалетчик': '−1 сильнейшему врагу в дальнем бою',
+  'Конница': '−2 случайному врагу',
+  'Катапульта': 'уязвима к Граду',
+  'Требушет': 'под Градом теряет 2',
+  'Око Сурмага': 'смотрит три верхние карты колоды',
+  'Король Могильника': 'Скелеты его линии +2',
+  'Некромант': 'возвращает павшего Скелета',
+  'Василиск': 'разыгрывает погоду из руки',
+  'Скелет': '+1 за каждого другого Скелета на столе и в могиле',
+  'Светящийся волк': 'не слабеет в Метель',
+  'Люмин': '−1 всем врагам на его линии',
+  'Нафт': '+1 за каждый сыгранный раунд',
+  'Морак': 'не боится погоды',
+  'Мокрица': 'при гибели даёт Скелетам +1',
+  'Метель': 'ближний бой обеих сторон: сила юнитов 1',
+  'Ледяной туман': 'дальний бой обеих сторон: сила юнитов 1',
+  'Град': 'осадная линия обеих сторон: сила юнитов 1',
+  'Ясное небо': 'снимает всю погоду',
+  'Горн сбора': 'удваивает своих юнитов на линии',
+  'Костёр приказов': 'сжигает сильнейших',
+  'Знамя Crownville': '+1 каждому вашему юниту линии до конца матча',
+  'Сердце Гидры-10': 'возвращает павшую карту в руку',
+  'Приказ: Сомкнуть строй': 'ваши Пехотинцы +2 до конца матча',
+  'Приказ: Залп': 'ваши Лучники и Арбалетчики +2 до конца матча',
+  'Приказ: Осадный лагерь': 'ваши осадные машины не боятся Града',
+  'Приказ: Зов Могильника': 'ваши Скелеты +1 за каждого павшего Скелета',
+  'Приказ: Тьма Сурмага': 'ваша погода не действует на ваших',
+  'Приказ: Клятва короне': 'лидер снова может применить способность',
+};
+
+const signed = (n) => (n > 0 ? '+' : '−') + Math.abs(n);
+
+function fxText(e) {
+  const f = e.fx, me = S.seat, name = e.src || e.card;
+  const own = (k) => k === me;
+  // «Лучник ×2 +1» — имя, число таких юнитов и изменение силы у каждого.
+  const unit = (x) => cn(x.card) + (x.q > 1 ? ' ×' + x.q : '');
+  const line = (arr) => arr.map((x) => unit(x) + ' ' + signed(x.n)).join(', ');
+  const whose = (k, card) => (own(k) ? cn(card) : t('{card} соперника', { card: cn(card) }));
+  const chg = f.chg || [], up = f.up || [], gone = f.gone || [];
+  const out = [];
+  if (f.storm) out.push(t('разыграл: {card}', { card: cn(f.storm) }));
+  else if (f.wx) out.push(t('сила всех юнитов на линии «{line}» — 1', { line: t(f.wx) }));
+  if (f.clear) out.push(t('снимает всю погоду'));
+  if (f.back) out.push(t('в руку: {card}', { card: cn(f.back) }));
+  if (!f.wx && !f.clear && !f.storm) {
+    const mine = chg.filter((x) => own(x.k)), theirs = chg.filter((x) => !own(x.k));
+    if (mine.length) out.push(t('у вас: {list}', { list: line(mine) }));
+    if (theirs.length) out.push(t('у соперника: {list}', { list: line(theirs) }));
+  }
+  if (name === 'Горн сбора') {
+    const n = (f.sum || {})[e.k] || 0;
+    out.push(t(e.mine ? 'ваши юниты на линии ×2 ({n})' : 'юниты соперника на линии ×2 ({n})', { n: signed(n) }));
+  }
+  if (name === 'Supreme Commander' && !f.wx) {
+    const x = chg.filter((c) => c.k === e.k && c.n > 0).sort((a, b) => b.n - a.n)[0];
+    if (x) out.push(t('удвоил: {card} ({n})', { card: unit(x), n: signed(x.n) }));
+  }
+  if (gone.length) out.push(t('погибли: {list}', { list: gone.map((g) => whose(g.k, g.card)).join(', ') }));
+  for (const u of up) {
+    if (u.self) { if (u.p !== u.b) out.push(t('сила {p} ({n})', { p: u.p, n: signed(u.p - u.b) })); }
+    else out.push(t('на стол: {card} ({p})', { card: whose(u.k, u.card), p: u.p }));
+  }
+  const act = CARD_ACT[name];
+  return out.length ? out.join(' · ') : (act ? t(act) : '');
+}
+
+
+// Гостевой ключ нужен только столу против бота: он опознаёт игрока, когда
+// Телеграма нет, например когда страницу открыли прямо в браузере.
+let GUEST = '';
+try {
+  GUEST = localStorage.getItem('cc_guest') || '';
+  if (!GUEST) { GUEST = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem('cc_guest', GUEST); }
+} catch (e) { GUEST = Math.random().toString(36).slice(2); }
+
+// Опрос не должен глотать нажатия игрока, поэтому он просто пропускает такт,
+// если в этот момент уходит настоящее действие.
+async function api(path, body, isPoll) {
+  if (busy) return null;
+  if (!isPoll) busy = true;
+  try {
+    const r = await fetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: {'Content-Type':'application/json','X-Tg-Init':INIT,'X-Guest':GUEST,'X-Lang':LANG},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const j = await r.json();
+    if (j.error) { toast(tMsg(j.error)); return null; }
+    return j;
+  } catch (e) { if (!isPoll) toast(t('нет связи с сервером')); return null; }
+  finally { if (!isPoll) busy = false; }
+}
+
+function toast(t) { $('hint').innerHTML = '<b>' + t + '</b>'; localize($('hint')); }
+
+// ── отрисовка ────────────────────────────────────────────────────────────
+function cardEl(c, who) {
+  const d = document.createElement('div');
+  d.className = 'c ' + who + (c.kind === 'general' ? ' gen' : '')
+    + (c.power > c.base ? ' buff' : c.power < c.base ? ' nerf' : '');
+  d.innerHTML = med(c) + '<div class="nm">' + cn(c.name) + '</div>'
+    + '<div class="pw">' + c.power + '</div>';
+  d.title = cardText(c);
+  cardArt(d, c);
+  return d;
+}
+
+function boardEl(host, board, who, clickable) {
+  host.innerHTML = '';
+  // Ряды зеркально, как за настоящим столом: ближний бой — друг напротив друга,
+  // дальний за ним, осадные машины — в тылу у каждого.
+  for (const l of (who === 'foe' ? LINES.slice().reverse() : LINES)) {
+    const row = document.createElement('div');
+    row.className = 'row' + (S.weather[l] ? ' wx ' + WX[l].cls : '');
+    if (clickable && sel && canPlace(sel, l)) row.classList.add('drop');
+    row.innerHTML = '<div class="lbl">' + (LANG === 'ru' ? t(l).slice(0, 4) : t(l)) + '</div>';
+    const cs = document.createElement('div');
+    cs.className = 'cards';
+    for (const c of board[l]) {
+      const el = cardEl(c, who);
+      // Тап по карте на столе показывает её крупно. Если сейчас выбирают линию,
+      // тап по своей линии должен выложить карту, а не открыть чужую.
+      el.onclick = (e) => {
+        if (sel && clickable) return;
+        e.stopPropagation();
+        zoomOpen(c, false, l);
+      };
+      cs.appendChild(el);
+    }
+    row.appendChild(cs);
+    if (S.weather[l]) {
+      const w = document.createElement('span');
+      w.className = 'wicon';
+      w.textContent = WX[l].icon + ' ' + cn(WX[l].name);
+      row.appendChild(w);
+    }
+    if (clickable) row.onclick = () => onLine(l);
+    host.appendChild(row);
+  }
+}
+
+function canPlace(c, line) {
+  if (c.kind === 'unit' || c.kind === 'general') {
+    if (c.line !== 'любая' && c.line !== line) return false;
+    return S.you.board[line].length < 6;
+  }
+  // Горн сбора и Знамя выбирают линию, остальные спецкарты кладутся сразу.
+  return c.name === 'Горн сбора' || c.name === 'Знамя Crownville';
+}
+
+function render() {
+  $('rnd').innerHTML = esc(t('Раунд {n}', { n: S.round }))
+    + (S.stake ? ' · <span class="potchip">' + esc(t('банк {p} CROWN', { p: S.stake.pot })) + '</span>' : '');
+  $('clock').textContent = S.secondsLeft != null && !S.over
+    ? t(S.yourTurn ? 'ваш ход {s} с' : 'ход {s} с', { s: S.secondsLeft }) : '';
+  $('youName').textContent = sideName(S.you.side);
+  $('foeName').textContent = sideName(S.foe.side)
+    + (S.pvp && S.foeName ? ' · ' + S.foeName : '');
+  $('btnResign').classList.toggle('hidden', !S.pvp || S.over);
+  const pips = (host, n, cls) => {
+    host.innerHTML = '';
+    for (let i = 0; i < 2; i++) {
+      const p = document.createElement('span');
+      p.className = 'pip ' + cls + (i < n ? ' on' : '');
+      host.appendChild(p);
+    }
+  };
+  // Счёт раундов приходит по местам за столом, а игрок может сидеть на месте «b».
+  const foeSeat = S.seat === 'a' ? 'b' : 'a';
+  pips($('youPips'), S.wins[S.seat], '');
+  pips($('foePips'), S.wins[foeSeat], 'foe');
+  $('youTot').textContent = S.you.total;
+  $('foeTot').textContent = S.foe.total;
+  $('youInfo').textContent = t('колода {d} · рука {h}', { d: S.you.deck, h: S.you.hand.length });
+  $('foeInfo').textContent = t('колода {d} · рука {h}', { d: S.foe.deck, h: S.foe.hand })
+    + (S.you.peek ? ' · ' + t('видно: {c}', { c: cn(S.you.peek.name) }) : '');
+  $('youPass').classList.toggle('hidden', !S.you.passed);
+  $('foePass').classList.toggle('hidden', !S.foe.passed);
+
+  boardEl($('foeBoard'), S.foe.board, 'foe', false);
+  boardEl($('youBoard'), S.you.board, 'you', true);
+
+  const mul = S.phase === 'mulligan';
+  $('btnMul').classList.toggle('hidden', !mul); $('btnMul').classList.toggle('glow', mul);
+  $('btnPass').classList.toggle('hidden', mul);
+  $('btnLeader').classList.toggle('hidden', mul);
+  $('btnLeader').disabled = !S.yourTurn || S.you.leaderUsed;
+  $('btnLeader').textContent = S.you.leaderUsed ? t('Лидер использован')
+    : (leaderName(S.you.side) || S.you.leader.name);
+  $('btnPass').disabled = !S.yourTurn || Boolean(S.stake && S.stake.bet);
+  betRender();
+  $('btnMul').textContent = mulSet.size ? t('Поменять {n}', { n: mulSet.size }) : t('Оставить руку');
+
+  const hand = $('hand');
+  hand.innerHTML = '';
+  for (const c of S.you.hand) {
+    const d = document.createElement('div');
+    d.className = 'h' + (sel && sel.uid === c.uid ? ' sel' : '')
+      + (mulSet.has(c.uid) ? ' mul' : '');
+    // Спецкарты уже приходят с русским типом: погода, магия, артефакт.
+    const kind = c.kind === 'general' ? 'генерал' : c.kind === 'unit' ? c.line
+      : c.kind === 'order' ? 'приказ' : c.kind;
+    d.innerHTML = med(c) + '<div class="nm">' + cn(c.name) + '</div><div class="ft">'
+      + '<span class="kd">' + t(kind) + '</span>'
+      + (c.kind === 'unit' || c.kind === 'general' ? '<span class="pw">' + c.power + '</span>' : '')
+      + '</div>';
+    cardArt(d, c);
+    d.onclick = () => zoomOpen(c, true);
+    hand.appendChild(d);
+    zoomPreload(c);
+  }
+
+  const lines = logList();
+  $('log').innerHTML = lines.slice(-4).reverse()
+    .map((t) => '<div>' + t + '</div>').join('');
+
+  if (!mul && !S.over) {
+    // Последнее событие партии — в строке-подсказке между рядами: её видно без прокрутки.
+    // «Раунд 2» здесь не нужно: важнее итог предыдущего раунда строкой выше.
+    const last = S.log.slice(-2).filter((e) => typeof e === 'string' || e.t !== 'newRound')
+      .map((e) => logLine(e)).filter(Boolean).slice(-1)[0] || '';
+    // Событие — одним куском: если не влезает, оно обрезается, а чей ход — остаётся.
+    const tail = last ? ' · <span class="last">' + last + '</span>'
+      : (S.yourTurn ? ' · ' + t('тап: подробности, двойной тап: на стол') : '');
+    if (sel) toast(t('Куда выложить «{c}»?', { c: cn(sel.name) }));
+    else if (S.yourTurn) $('hint').innerHTML = '<b>' + t('Ваш ход') + '</b>' + tail;
+    else $('hint').innerHTML = '<b>' + t('Ход соперника') + '</b>' + tail;
+  }
+  if (mul) $('hint').textContent = t('Можно заменить до двух карт: двойной тап по карте. Не меняешь — просто тяни карту на стол');
+  zoomCheck();
+  localize($('app'));
+  if (S.over) finish();
+}
+
+// ── действия ─────────────────────────────────────────────────────────────
+// Погода по линиям: какая карта её даёт и как выглядит на столе.
+const WX = {
+  'ближний': { name: 'Метель', icon: '❄️', cls: 'wx-snow' },
+  'дальний': { name: 'Ледяной туман', icon: '☁️', cls: 'wx-fog' },
+  'осадная': { name: 'Град', icon: '🌨️', cls: 'wx-hail' },
+};
+
+// ── карта крупно ─────────────────────────────────────────────────────────
+// Один тап по карте раскрывает её на весь экран, ещё один сворачивает.
+// Двойной тап выкладывает карту: и с маленькой карты (второй тап попадает уже
+// в раскрытую), и из раскрытой. Поэтому сворачивание ждёт DBL миллисекунд.
+const DBL = matchMedia('(pointer: fine)').matches ? 550 : 320;   // 07.12: мышью двойной клик медленнее тапа (Windows до 500 мс)
+var Z = null;          // var: veil() может позвать zoomClose раньше этой строки
+
+const zoomArt = (c) => (ART[c.name] ? 'art/big/' + ART[c.name] + '-' + CL + '.webp' : '');
+const preloaded = new Set();
+function zoomPreload(c) {
+  const u = zoomArt(c);
+  if (!u || preloaded.has(u)) return;
+  preloaded.add(u);
+  new Image().src = u;
+}
+
+function zoomOpen(c, inHand, line) {
+  zoomClose();
+  if (inHand && sel) { sel = null; render(); }      // отменяем недовыбранную линию
+  const unit = c.kind === 'unit' || c.kind === 'general';
+  const kind = c.kind === 'general' ? 'генерал' : c.kind === 'unit' ? 'юнит'
+    : c.kind === 'order' ? 'приказ' : c.kind;
+  const at = line || (unit && c.line !== 'любая' ? c.line : '');
+  const hit = unit && at && S.weather[at];
+  const hint = !inHand ? 'Тап: свернуть'
+    : S.phase === 'mulligan' ? 'Тап: свернуть · двойной тап: заменить'
+    : 'Тап: свернуть · двойной тап: на стол';
+  const box = $('zoom');
+  box.innerHTML = (zoomArt(c) ? '<div class="zimg" style="background-image:url(' + zoomArt(c) + '),url(art/' + ART[c.name] + '.webp)"></div>' : '')
+    + '<div class="zside"><div class="zn">' + esc(cn(c.name)) + '</div>'
+    + '<div class="zk">' + esc(t(kind)) + (unit ? ' · ' + esc(t(line || c.line)) : '') + '</div>'
+    + (unit ? '<div class="zp">' + esc(t('Сила: {n}', { n: c.power }))
+      + (c.power !== c.base ? ' <small>(' + esc(t('базовая {n}', { n: c.base })) + ')</small>' : '') + '</div>' : '')
+    + '<div class="zt">' + esc(cardText(c)) + '</div>'
+    + (hit ? '<div class="zw">' + WX[at].icon + ' ' + esc(cn(WX[at].name)) + ': ' + esc(cardTextOf(WX[at].name)) + '</div>' : '')
+    + (hit || c.kind === 'погода' ? '<div class="zw">' + esc(t('Бонусы карт, приказов и Знамени прибавляются поверх погоды.')) + '</div>' : '')
+    + '<div class="zh">' + esc(t(hint)) + '</div></div>';
+  box.classList.remove('hidden');
+  Z = { uid: c.uid, hand: !!inHand, at: Date.now(), timer: 0 };
+}
+function cardTextOf(name) {
+  const c = POOL && POOL.cards && POOL.cards.find((x) => x.name === name);
+  return c ? cardText(c) : '';
+}
+function zoomClose() {
+  if (Z && Z.timer) clearTimeout(Z.timer);
+  Z = null;
+  $('zoom').classList.add('hidden');
+}
+// Стол обновляется опросом: карта могла уйти из руки (вышло время, новая партия).
+function zoomCheck() {
+  if (!Z) return;
+  const all = S.you.hand.concat(...LINES.map((l) => S.you.board[l]), ...LINES.map((l) => S.foe.board[l]));
+  const list = Z.hand ? S.you.hand : all;
+  if (S.over || (S.stake && S.stake.bet) || !list.some((c) => c.uid === Z.uid)) zoomClose();
+}
+$('zoom').addEventListener('click', () => {
+  if (!Z) return;
+  const second = Z.timer || Date.now() - Z.at < DBL;
+  if (second && Z.hand) {
+    const uid = Z.uid;
+    zoomClose();
+    const c = S.you.hand.find((x) => x.uid === uid);
+    if (c) onCard(c);
+    return;
+  }
+  if (second && !Z.timer) return;          // карта на столе: выкладывать нечего
+  Z.timer = setTimeout(zoomClose, DBL);
+});
+
+// Двойной тап по карте из руки.
+function onCard(c) {
+  if (!S || S.over) return;
+  if (S.phase === 'mulligan') {
+    if (mulSet.has(c.uid)) mulSet.delete(c.uid);
+    else if (mulSet.size < S.you.mulliganLeft) mulSet.add(c.uid);
+    return render();
+  }
+  if (!S.yourTurn) return toast(t('Сейчас ходит соперник'));
+  const board = c.kind === 'unit' || c.kind === 'general';
+  const picks = c.name === 'Горн сбора' || c.name === 'Знамя Crownville';
+  if (!board && !picks) return play({ type:'play', uid:c.uid });
+  if (board && c.line !== 'любая') return play({ type:'play', uid:c.uid, line:c.line });
+  sel = c;
+  render();
+}
+
+function onLine(l) {
+  if (!sel) return;
+  if (!canPlace(sel, l)) return toast(t('Сюда нельзя'));
+  const m = { type:'play', uid:sel.uid, line:l };
+  sel = null;
+  play(m);
+}
+
+async function play(m) {
+  const j = await api('/api/' + MID + '/move', m);
+  if (j) { S = j; render(); }
+}
+
+$('btnPass').onclick = () => { sel = null; play({ type:'pass' }); };
+
+// 07.12 (Олег): карту из руки зажимаешь и тащишь на стол — пальцем или мышью; отпустил над столом — легла.
+// Тянуть вбок — листать руку, один тап — открыть карту крупно (как раньше).
+(function handDrag() {
+  const hand = $('hand'); let dr = null, dragged = 0;
+  const rowAt = (x, y) => { if (dr && dr.g) dr.g.style.display = 'none'; const el = document.elementFromPoint(x, y); if (dr && dr.g) dr.g.style.display = ''; return el && el.closest('#youBoard .row'); };
+  const unhover = () => document.querySelectorAll('#youBoard .row.hover').forEach((x) => x.classList.remove('hover'));
+  hand.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.h');
+    if (!el || !S || S.over || e.button > 0) return;
+    const c = S.you.hand[[...hand.children].indexOf(el)];
+    if (c) dr = { el, c, x0: e.clientX, y0: e.clientY, id: e.pointerId, on: false, g: null, touch: e.pointerType !== 'mouse' };
+    if (dr && dr.touch && document.documentElement.classList.contains('tbl')) el.classList.add('lift');
+  });
+  const unlift = () => hand.querySelectorAll('.h.lift').forEach((x) => x.classList.remove('lift'));
+  addEventListener('pointermove', (e) => {
+    if (!dr || e.pointerId !== dr.id) return;
+    const dx = e.clientX - dr.x0, dy = e.clientY - dr.y0;
+    if (!dr.on) {
+      const slide = dr.touch && document.documentElement.classList.contains('tbl');
+      if (slide) {                                                  // палец ведёт по руке — приподнимаем карту под ним, как мышью
+        const h = (document.elementFromPoint(e.clientX, e.clientY) || document.body).closest('#hand .h');
+        if (h && h !== dr.el) { const c = S.you.hand[[...hand.children].indexOf(h)]; if (c) { unlift(); dr.el = h; dr.c = c; dr.x0 = e.clientX; h.classList.add('lift'); try { tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); } catch (x) {} } }
+        if (dy > -24) { dr.y0 = Math.max(dr.y0, e.clientY); e.preventDefault(); return; }   // ещё не потянул вверх
+      } else if (dy > -12 || -dy < Math.abs(dx) * .4) { if (Math.abs(dx) > 24 && dy > -12) dr = null; return; }   // вверх (хоть наискосок) — тащим на стол, вбок — листаем руку
+      dr.on = true; zoomClose();
+      const r = dr.el.getBoundingClientRect(), g = dr.el.cloneNode(true);
+      g.classList.add('ghost');
+      g.style.cssText += ';position:fixed;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;margin:0;z-index:60;pointer-events:none;transition:none;rotate:0deg;translate:none';
+      document.body.appendChild(g); dr.g = g; dr.el.style.opacity = '.25';
+      try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light'); } catch (x) {}
+    }
+    dr.g.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(1.06)';
+    unhover(); const row = rowAt(e.clientX, e.clientY); if (row) row.classList.add('hover');
+    e.preventDefault();
+  }, { passive: false });
+  async function end(e) {
+    if (!dr || e.pointerId !== dr.id) return;
+    const d = dr; dr = null;
+    unlift();
+    if (!d.on) return;
+    dragged = Date.now();
+    const row = rowAt(e.clientX, e.clientY), over = e.clientY < hand.getBoundingClientRect().top - 4;
+    unhover();
+    const back = () => { d.g.remove(); d.el.style.opacity = ''; d.el.style.display = ''; };
+    if (!over) return back();                                    // вернули в руку — ничего не делаем
+    if (S.phase === 'mulligan') {                                // 09.12 (Олег): потянул карту на стол до замены — значит, рука устраивает, начинаем
+      if (busy) { back(); return toast(t('Подожди, ход ещё считается')); }
+      d.el.style.display = 'none'; d.g.style.opacity = '.6';
+      mulSet.delete(d.c.uid);
+      const j = await api('/api/' + MID + '/mulligan', { uids: [...mulSet] });
+      mulSet.clear(); d.g.remove();
+      if (!j) { d.el.style.display = ''; d.el.style.opacity = ''; return; }
+      S = j; render();
+      const nc = S.you.hand.find((x) => x.uid === d.c.uid);
+      if (!nc || S.phase === 'mulligan' || !S.yourTurn) return;   // соперник ходит первым — карта осталась в руке
+      const unit = nc.kind === 'unit' || nc.kind === 'general', picks = nc.name === 'Горн сбора' || nc.name === 'Знамя Crownville';
+      try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred('medium'); } catch (x) {}
+      if (!unit && !picks) return play({ type: 'play', uid: nc.uid });
+      if (unit && nc.line !== 'любая') return play({ type: 'play', uid: nc.uid, line: nc.line });
+      const rows = [...document.querySelectorAll('#youBoard .row')], l = row ? LINES[rows.indexOf(row)] : null;
+      if (l && canPlace(nc, l)) return play({ type: 'play', uid: nc.uid, line: l });
+      sel = nc; return render();
+    }
+    if (!S.yourTurn) { back(); return toast(t('Сейчас ходит соперник')); }
+    if (busy) { back(); return toast(t('Подожди, ход ещё считается')); }
+    // сервер отвечает на ход почти секунду (сразу считает ответ бота): карту сразу убираем из руки, призрак ложится на стол
+    d.el.style.display = 'none';
+    d.g.style.transition = 'transform .25s ease-in, opacity .25s ease-in';
+    d.g.style.transform += ' scale(.7)'; d.g.style.opacity = '0';
+    setTimeout(() => d.g.remove(), 260);
+    const go = (m) => play(m).then(() => { if (d.el.isConnected) d.el.style.display = ''; });   // ход не прошёл — карта вернётся в руку
+    const c = d.c, unit = c.kind === 'unit' || c.kind === 'general', picks = c.name === 'Горн сбора' || c.name === 'Знамя Crownville';
+    try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred('medium'); } catch (x) {}
+    if (!unit && !picks) return go({ type: 'play', uid: c.uid });                 // погода, приказы — куда угодно на стол
+    if (unit && c.line !== 'любая') return go({ type: 'play', uid: c.uid, line: c.line });
+    const rows = [...document.querySelectorAll('#youBoard .row')], l = row ? LINES[rows.indexOf(row)] : null;
+    if (l && canPlace(c, l)) return go({ type: 'play', uid: c.uid, line: l });
+    d.el.style.display = ''; sel = c; render();                                           // не попал в ряд — подсветим, куда можно
+  }
+  addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  hand.addEventListener('click', (e) => { if (Date.now() - dragged < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
+
+$('btnLeader').onclick = () => { sel = null; play({ type:'leader' }); };
+$('btnMul').onclick = async () => {
+  const j = await api('/api/' + MID + '/mulligan', { uids: [...mulSet] });
+  mulSet.clear();
+  if (j) { S = j; render(); }
+};
+
+// ── экраны ───────────────────────────────────────────────────────────────
+function veil(html, wide) { zoomClose(); $('veilBox').innerHTML = html; $('veilBox').classList.toggle('wide', !!wide); $('veil').classList.remove('hidden');
+  localize($('veilBox')); }
+function hideVeil() { $('veil').classList.add('hidden'); }
+
+function finish() {
+  stopPoll();
+  const me = S.seat, foe = me === 'a' ? 'b' : 'a';
+  const w = S.winner;
+  veil('<h2>' + t(w === me ? 'Победа' : w === foe ? 'Поражение' : 'Ничья') + '</h2>'
+    + '<p>' + t('Раунды {a}:{b}', { a: S.wins[me], b: S.wins[foe] }) + '</p>'
+    + (S.stake && S.stake.result ? '<p><b>' + (S.stake.result.winner === me || !S.stake.result.winner
+      ? t('Вам зачислено {n} CROWN', { n: S.stake.result.win }) : t('Банк {p} CROWN ушёл сопернику', { p: S.stake.pot }))
+      + '</b></p>' : '')
+    + '<div class="row2"><button class="primary" onclick="menu()">' + t('Ещё партия') + '</button></div>');
+}
+
+// Откуда открыты сундук, колода и панели: с главного экрана или из меню стороны — туда и возвращаемся.
+let MENU_AT = 'home';
+function menuBack() { if (MENU_AT === 'home') menu(); else menu2(); }
+
+// Главный экран: всё на виду с первого касания — за кого играть, видео-правила, приглашение друзей, профиль.
+// «Наши игры» (Олег 20.11.2026): кружки на остальные игры Crownville, ссылки — реферальные Олега
+// (<ADMIN_TG_ID>) в формате каждой игры: Miner/Survival — ref<id>, Crownville/Basilisk/Lands/TMH — ref_<id>.
+const GAME_LINKS = [
+  ['Crownville', 'https://t.me/Crownvillebot?start=ref_393596785', 'gl-crownville.jpg'],
+  ['Basilisk', 'https://t.me/BasiliskCrownvilleBot?start=ref_393596785', 'gl-basilisk.jpg'],
+  ['Crown Miner', 'https://t.me/CrownMinerBot?start=ref393596785', 'gl-miner.jpg'],
+  ['Survival', 'https://t.me/NewCrownVilleSurvivorBot?start=ref393596785', 'gl-survival.jpg'],
+  ['Lands', 'https://t.me/NewCrownLandsBot?start=ref_393596785', 'gl-lands.jpg'],
+  ['TouchMyHeart', 'https://t.me/touchmyheart_app?start=ref_393596785', 'gl-heart.jpg'],
+];
+const GL_CAPTION = { ru: 'Наши игры', en: 'Our games', uk: 'Наші ігри', es: 'Nuestros juegos', pt: 'Nossos jogos',
+  de: 'Unsere Spiele', tr: 'Oyunlarımız', ar: 'ألعابنا', zh: '我们的游戏', ja: '私たちのゲーム', ko: '우리 게임',
+  hi: 'हमारे गेम', id: 'Game kami', vi: 'Trò chơi của chúng tôi' };
+function glGo(i) {
+  const u = (GAME_LINKS[i] || [])[1]; if (!u) return;
+  try { if (tg && tg.openTelegramLink && tg.initData) { tg.openTelegramLink(u); return; } } catch (e) { /* */ }
+  window.open(u, '_blank', 'noopener');
+}
+function glRow() {
+  return '<div class="glrow"><div class="gl-h">' + esc(GL_CAPTION[LANG] || GL_CAPTION.en) + '</div><div class="gl-list">'
+    + GAME_LINKS.map((g, i) => '<button class="gl-it" onclick="glGo(' + i + ')" title="' + esc(g[0]) + '">'
+      + '<img src="ui/gl/' + g[2] + '" alt="' + esc(g[0]) + '"><span>' + esc(g[0]) + '</span></button>').join('')
+    + '</div></div>';
+}
+
+async function menu() {
+  // 07.12: старое меню Турнира убрано — «Назад» и выходы ведут в зал со столами; само меню осталось только по ?menu=1 (язык и всё сразу)
+  if (new URLSearchParams(location.search).get('menu') !== '1') { location.replace('/play/stage-v4n8/hall/' + location.hash); return; }
+  stopPoll(); MENU_AT = 'home';
+  const me = await api('/api/me');
+  const refs = await api('/api/refs');
+  const st = me && me.stats;
+  const line = st && st.games
+    ? '<p>' + t('Ваш счёт: {w} побед из {g} партий.', { w: st.wins, g: st.games }) + '</p>' : '';
+  const pick = (s) => 'onclick="side=\'' + s + '\';menu2()"';
+  const b = (fn, txt) => '<button onclick="' + fn + '">' + t(txt) + '</button>';
+  const invite = refs && refs.tg
+    ? '<div class="reflink" id="refLink" onclick="refCopy()">' + esc(refs.link || '') + '</div>'
+      + '<div class="row2"><button class="primary" id="refCopyBtn" onclick="refCopy()">' + t('Копировать') + '</button>'
+      + '<button onclick="refShare()">' + t('Позвать') + '</button></div>'
+      + '<p class="note">' + t('за каждого {d} пыли', { d: refs.dustPerInvite }) + '</p>' + refFunnel(refs)
+    : '<p class="note">' + t('Приглашать можно, только зайдя через Телеграм.') + '</p>';
+  veil(glRow() + '<div class="home"><div class="hcol">'
+    + '<h2>👑 ' + t('Турнир Короны') + '</h2>' + line
+    + (me && me.tg ? '<p class="note">' + t('Баланс') + ': <b>' + (me.crown || 0) + ' CROWN</b> · '
+      + '<a href="#" onclick="topupMenu();return false" style="color:#d9a441">' + t('Пополнить') + '</a> · '
+      + '<a href="#" onclick="wdMenu();return false" style="color:#d9a441">' + t('Вывести') + '</a></p>' : '')
+    + '<h4>' + t('За кого играете?') + '</h4>'
+    + '<div class="hside"><button class="primary" ' + pick('crown') + '>' + sideName('crown') + '</button>'
+    + '<button ' + pick('walkers') + '>' + sideName('walkers') + '</button></div>'
+    + '<h4>' + t('Мой Турнир') + '</h4>'
+    + '<div class="mgrid">' + b('profileOpen()', 'Профиль и друзья') + b('tasksOpen()', 'Задания')
+    + b('collOpen()', 'Сундук и паки') + b('seasonOpen()', 'Турнир')
+    + b('walletMenu()', 'Кошелёк и Гидры') + b('buildOpen()', 'Собрать колоду') + '</div>'
+    + '<h4>' + (HALL_T[LANG] || HALL_T.en)[0] + '</h4><div class="row2"><button class="primary" onclick="tavernOpen()">🍺 ' + (HALL_T[LANG] || HALL_T.en)[1] + '</button></div>'
+    + '</div><div class="hcol">'
+    + '<h4>' + t('Как играть') + '</h4>'
+    + '<div class="row2"><button class="primary hvid" onclick="videoOpen()">🎬 ' + t('Видео-правила') + '</button>'
+    + '<button class="hvid" onclick="tutStart()">' + t('Интерактивный урок') + '</button></div>'
+    + '<p class="note">' + t('Все карты и правила подробно — на {link}.',
+      { link: '<a href="/wiki/" style="color:#d9a441">' + t('странице игры') + '</a>' }) + '</p>'
+    + '<h4>' + t('Пригласить друга') + '</h4>' + invite
+    + langPick() + '</div></div>', true);
+}
+
+// Таверна: шахматы, шашки и дурак (отдельная папка рядом с игрой).
+// Зал со столами: свайпом выбрать стол (Турнир, шахматы, шашки, дурак, покер), оттуда — в Таверну.
+function tavernOpen() { location.href = '/play/stage-v4n8/hall/' + location.hash; }
+const HALL_T = {
+  ru: ['Таверна', 'Шахматы, шашки, дурак, покер'], en: ['Tavern', 'Chess, checkers, durak, poker'],
+  uk: ['Таверна', 'Шахи, шашки, дурень, покер'], de: ['Taverne', 'Schach, Dame, Durak, Poker'],
+  es: ['Taberna', 'Ajedrez, damas, durak, póker'], pt: ['Taverna', 'Xadrez, damas, durak, pôquer'],
+  tr: ['Taverna', 'Satranç, dama, durak, poker'], ar: ['الحانة', 'شطرنج، داما، دوراك، بوكر'],
+  hi: ['सराय', 'शतरंज, चेकर्स, दुराक, पोकर'], id: ['Kedai', 'Catur, dam, durak, poker'],
+  ja: ['酒場', 'チェス・チェッカー・ドゥラーク・ポーカー'], ko: ['선술집', '체스, 체커, 두락, 포커'],
+  vi: ['Quán rượu', 'Cờ vua, cờ đam, durak, poker'], zh: ['酒馆', '国际象棋、跳棋、杜拉克、扑克'],
+};
+
+// Выбор языка: интерфейс — любой из 14, карты — русские или английские.
+function langPick() {
+  const opt = (v, txt, cur) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + txt + '</option>';
+  const sel = 'style="margin:4px 0 0;padding:5px 8px;border-radius:8px;background:var(--panel2);'
+    + 'color:var(--ink);border:1px solid var(--line);font-size:12px"';
+  return '<p style="margin:12px 0 0;font-size:12px;color:var(--mut);display:flex;gap:10px;justify-content:center;flex-wrap:wrap">'
+    + '<label>' + t('Язык') + '<br><select ' + sel + ' onchange="setLang(this.value)">'
+    + LANGS.map((l) => opt(l, LANG_NAMES[l], LANG)).join('') + '</select></label>'
+    + '<label>' + t('Карты') + '<br><select ' + sel + ' onchange="setCards(this.value)">'
+    + opt('ru', 'Русский', CL) + opt('en', 'English', CL) + '</select></label>'
+    + '<label>' + t('Рука') + '<br><select ' + sel + ' onchange="setHand(this.value)">'
+    + opt('', t('внизу'), HAND) + opt('right', t('справа'), HAND) + opt('left', t('слева'), HAND)
+    + '</select></label></p>';
+}
+
+function menu2() {
+  MENU_AT = 'side';
+  const b = (fn, txt) => '<button onclick="' + fn + '">' + t(txt) + '</button>';
+  veil('<h2>' + sideName(side) + '</h2><p>' + t('С кем играете?') + '</p>'
+    + '<div class="mgrid"><button class="primary" onclick="start()">' + t('Против бота') + ' · ' + t('тренировка') + '</button>'
+    + b('stakeMenu()', 'Найти соперника') + b('roomMenu()', 'Играть с другом по коду')
+    + b('buildOpen()', 'Собрать колоду') + '</div>'
+    + '<p style="margin:8px 0 0">' + b('menu()', 'Назад') + '</p>');
+}
+
+// ── игра с конкретным человеком ──────────────────────────────────────────
+function roomMenu() {
+  veil('<h2>' + t('Игра с другом') + '</h2><p>'
+    + t('Один создаёт код и присылает его второму. Случайный подбор вас не сведёт, пока играющих мало.') + '</p>'
+    + '<div class="row2"><button class="primary" onclick="roomCreate()">' + t('Создать код') + '</button>'
+    + '<button onclick="roomJoin()">' + t('Ввести код') + '</button></div>'
+    + '<p style="margin:10px 0 0"><button onclick="menu2()">' + t('Назад') + '</button></p>');
+}
+
+async function roomCreate() {
+  const j = await api('/api/room/create', { side });
+  if (!j || !j.code) return roomMenu();
+  const link = 'https://t.me/CrownCards_game?startapp=' + j.code;
+  veil('<h2>' + t('Код {c}', { c: j.code }) + '</h2><p>'
+    + t('Отправьте другу код или ссылку. Как только он войдёт, партия начнётся сама.') + '</p>'
+    + '<div class="row2"><button class="primary" onclick="share(\'' + link + '\')">' + t('Отправить ссылку') + '</button>'
+    + '<button onclick="cancelQueue()">' + t('Отменить') + '</button></div>');
+  startQueuePoll();
+}
+
+// Воронка приглашённых одной строкой: пришли → играли → кошелёк → купили (GRAM).
+function refFunnel(r) {
+  const x = (r && r.totals) || { joined: (r && r.invited) || 0, played: 0, wallet: 0, deposited: 0, crown: 0, buyers: 0 };
+  return '<p class="note">' + t('Пришли: {j} · играли: {p} · кошелёк: {w} · пополнили: {d} ({c} CROWN) · купили: {b}',
+    { j: x.joined, p: x.played, w: x.wallet, d: x.deposited || 0, c: x.crown || 0, b: x.buyers }) + '</p>';
+}
+
+// Копирование реф-ссылки: буфер обмена, а если вебвью Telegram его не даёт — выделяем текст для ручного копирования.
+function refCopy() {
+  const el = $('refLink'), btn = $('refCopyBtn'); if (!el) return;
+  const link = el.textContent;
+  const done = () => { if (btn) { btn.textContent = t('Скопировано') + ' ✓'; setTimeout(() => { if ($('refCopyBtn')) btn.textContent = t('Копировать'); }, 2000); } };
+  const manual = () => {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    try { if (document.execCommand('copy')) return done(); } catch (e) {}
+    if (btn) btn.textContent = t('Выделено — скопируйте');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, manual);
+  else manual();
+}
+function refShare() { const el = $('refLink'); if (el) share(el.textContent, t('Сыграй со мной в Турнир Короны')); }
+window.refCopy = refCopy; window.refShare = refShare;
+
+function share(link, txt) {
+  const text = txt || t('Партия в Турнир Короны');
+  if (tg && tg.openTelegramLink) {
+    tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link)
+      + '&text=' + encodeURIComponent(text));
+    return;
+  }
+  try { navigator.clipboard.writeText(link); toast(t('Ссылка скопирована')); }
+  catch (e) { prompt(t('Скопируйте ссылку'), link); }
+}
+
+async function roomJoin(code) {
+  const c = code || prompt(t('Введите код комнаты'));
+  if (!c) return roomMenu();
+  const j = await api('/api/room/join', { code: c, side });
+  if (!j || !j.id) return roomMenu();
+  enter(j);
+}
+
+async function start() {
+  hideVeil();
+  sel = null; mulSet.clear();
+  const j = await api('/api/new', { side });
+  if (!j) return menu();
+  S = j; MID = j.id;
+  render();
+}
+
+// ── подбор соперника ─────────────────────────────────────────────────────
+function waiting(n) {
+  veil('<h2>' + t('Ищем соперника') + (STAKE ? ' · ' + STAKE + ' CROWN' : '') + '</h2><p>'
+    + t('В очереди сейчас {n}. Как только кто-то встанет с той же кнопки, партия начнётся сама.', { n }) + '</p>'
+    + '<div class="row2"><button onclick="cancelQueue()">' + t('Отменить') + '</button></div>');
+}
+
+// Стол по анте: без ставки или 10 / 50 / 100 / 500 CROWN.
+async function stakeMenu() {
+  const me = await api('/api/me');
+  if (!me) return;
+  const bal = me.crown || 0;
+  const ante = (n) => '<button ' + (me.tg && bal >= n ? '' : 'disabled ') + 'onclick="queue(' + n + ')">' + n + ' CROWN</button>';
+  veil('<h2>' + t('Найти соперника') + '</h2><p>' + t('Баланс') + ': <b>' + bal + ' CROWN</b></p>'
+    + '<div class="mgrid"><button class="primary" onclick="queue(0)">' + t('Без ставки') + '</button>'
+    + ante(10) + ante(50) + ante(100) + ante(500)
+    + '<button onclick="topupMenu()">' + t('Пополнить') + '</button></div>'
+    + '<p class="note" style="margin-top:8px;font-size:11px">' + t('Анте каждого идёт в банк. Между раундами торги, 60 секунд: продолжить, поднять (не больше банка) или сбросить — отдать партию и банк. Победитель забирает банк минус 5%.') + '</p>'
+    + '<p style="margin:8px 0 0"><button onclick="menu2()">' + t('Назад') + '</button></p>');
+}
+let STAKE = 0;
+async function queue(stake) {
+  if (stake != null) STAKE = stake;
+  const j = await api('/api/queue', { side, stake: STAKE });
+  if (!j) return menu2();
+  if (j.status === 'waiting') { waiting(j.inQueue); return startQueuePoll(); }
+  enter(j);
+}
+
+async function cancelQueue() {
+  stopPoll();
+  await api('/api/queue/leave', {});
+  menu();
+}
+
+function enter(j) {
+  stopPoll();
+  hideVeil();
+  sel = null; mulSet.clear();
+  S = j; MID = j.id;
+  render();
+  startTurnPoll();
+}
+
+function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
+
+function startQueuePoll() {
+  stopPoll();
+  poll = setInterval(async () => {
+    const j = await api('/api/queue/check', null, true);
+    if (!j) return;
+    if (j.id) return enter(j);
+    waiting(j.inQueue || 0);
+  }, 2500);
+}
+
+// В PvP ждать хода соперника приходится, поэтому спрашиваем сервер сами.
+function startTurnPoll() {
+  stopPoll();
+  if (!S || !S.pvp) return;
+  poll = setInterval(async () => {
+    if (!S || S.over) return stopPoll();
+    const j = await api('/api/' + MID, null, true);
+    if (j) { S = j; render(); }
+  }, 2000);
+}
+
+// ── окно торгов между раундами ───────────────────────────────────────────
+function betRender() {
+  let box = $('betbox');
+  const b = S && !S.over && S.stake && S.stake.bet;
+  if (!b) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'betbox'; document.body.appendChild(box); }
+  const st = S.stake;
+  const btn = (act, txt, cls, amt) => '<button class="' + (cls || '') + '" onclick="betAct(\'' + act + '\',' + (amt || 0) + ')">' + txt + '</button>';
+  let h = '<div class="bb"><div class="bt">' + t('Ставки после раунда {n}', { n: b.n }) + '</div>'
+    + '<p>' + t('Банк: {p} CROWN · ваш вклад {m}', { p: '<b>' + st.pot + '</b>', m: st.mine }) + '</p>';
+  if (b.mine) {
+    h += '<p class="bs">' + (b.owed ? t('Соперник поднял на {o} CROWN', { o: b.owed }) : t('Ваше решение'))
+      + ' · ' + t('{s} с', { s: b.secondsLeft }) + '</p><div class="bbtn">';
+    h += b.owed ? btn('call', t('Ответить {o}', { o: b.owed }), 'primary') : btn('check', t('Продолжить'), 'primary');
+    if (b.max > 0 && b.max >= b.min) {
+      const opts = [...new Set([b.min, Math.floor(st.pot / 2), Math.floor(st.pot)])].filter((x) => x >= b.min && x <= b.max).slice(0, 3);
+      if (!opts.length) opts.push(b.max);
+      for (const x of opts) h += btn('raise', t('Поднять +{x}', { x }), '', x);
+    }
+    h += btn('fold', t('Сбросить'), 'fold') + '</div>';
+  } else {
+    h += '<p class="bs">' + (b.foeOwed ? t('Вы подняли на {o} CROWN, соперник решает', { o: b.foeOwed }) : t('Соперник решает'))
+      + ' · ' + t('{s} с', { s: b.secondsLeft }) + '</p>';
+  }
+  h += '<p class="note">' + t('Сбросить = отдать партию и банк. Победитель забирает банк минус 5%.') + '</p></div>';
+  box.innerHTML = h;
+}
+async function betAct(act, amount) {
+  if (act === 'fold' && !confirm(t('Сбросить и отдать партию и банк?'))) return;
+  const j = await api('/api/' + MID + '/bet', { act, amount });
+  if (j) { S = j; render(); }
+}
+window.stakeMenu = stakeMenu; window.betAct = betAct;
+
+$('btnResign').onclick = async () => {
+  if (!confirm(t('Сдаться и засчитать поражение?'))) return;
+  const j = await api('/api/' + MID + '/resign', {});
+  if (j) { S = j; render(); }
+};
+
+// ── конструктор колоды ───────────────────────────────────────────────────
+// Колода собирается из того, что реально лежит в сундуке: карта в колоде это
+// пара «имя + уровень», и больше, чем есть в коллекции, взять нельзя.
+let POOL = null, deck = new Map();
+
+async function loadPool() {
+  if (POOL) return POOL;
+  const j = await api('/api/meta/cards');
+  if (j) POOL = j;
+  return POOL;
+}
+
+const cardMeta = (name) => POOL.cards.find((x) => x.name === name);
+const dkey = (name, tier) => name + '|' + tier;
+
+function maxCopies(name) {
+  const c = cardMeta(name);
+  if (!c || c.kind !== 'unit') return 1;
+  return Math.min(POOL.rules.maxCopiesUnit, c.copies);
+}
+
+function deckSize() { let n = 0; for (const v of deck.values()) n += v; return n; }
+
+function inDeckByName(name) {
+  let n = 0;
+  for (const [k, v] of deck) if (k.slice(0, k.lastIndexOf('|')) === name) n += v;
+  return n;
+}
+
+function deckGenerals() {
+  let n = 0;
+  for (const [k, v] of deck) {
+    const c = cardMeta(k.slice(0, k.lastIndexOf('|')));
+    if (c && c.kind === 'general') n += v;
+  }
+  return n;
+}
+
+// Сколько таких карт лежит в сундуке.
+function ownedOf(name, tier) {
+  if (!COLL) return 0;
+  return COLL.cards.filter((x) => x.name === name && x.tier === tier).length;
+}
+
+async function buildOpen() {
+  hideVeil();
+  const p = await loadPool();
+  if (!p) return menu();
+  COLL = await api('/api/collection');
+  if (!COLL) return menu();
+  const me = await api('/api/me');
+  deck = new Map();
+  const saved = me && me.decks && me.decks[side];
+  if (saved && saved.length) {
+    for (const it of saved) {
+      const name = typeof it === 'string' ? it : it.name;
+      const tier = typeof it === 'string' ? 0 : (it.tier || 0);
+      deck.set(dkey(name, tier), (deck.get(dkey(name, tier)) || 0) + 1);
+    }
+  } else {
+    for (const [k, v] of defaultPick()) deck.set(k, v);
+  }
+  $('buildTitle').textContent = sideName(side);
+  $('build').classList.remove('hidden');
+  buildRender();
+}
+
+// Стартовая раскладка: берём самые сильные из имеющихся, начиная с генералов.
+function defaultPick() {
+  const out = new Map();
+  const put = (name, tier, n) => {
+    if (n > 0) out.set(dkey(name, tier), n);
+  };
+  const mine = {};
+  for (const c of COLL.cards) {
+    if (c.side !== side && c.side !== 'any') continue;
+    if (c.kind === 'order') continue;
+    (mine[c.name] = mine[c.name] || []).push(c.tier);
+  }
+  let total = 0, gens = 0;
+  const names = Object.keys(mine).sort((a, b) => {
+    const ka = cardMeta(a), kb = cardMeta(b);
+    return (kb.kind === 'general') - (ka.kind === 'general');
+  });
+  for (const name of names) {
+    const c = cardMeta(name);
+    if (c.kind === 'general' && gens >= POOL.rules.generalsInDeck) continue;
+    const tiers = mine[name].sort((a, b) => b - a);
+    const take = Math.min(maxCopies(name), tiers.length,
+      POOL.rules.deckMax - total, c.kind === 'general' ? 1 : 99);
+    const byTier = {};
+    for (let i = 0; i < take; i++) byTier[tiers[i]] = (byTier[tiers[i]] || 0) + 1;
+    for (const [t, n] of Object.entries(byTier)) put(name, Number(t), n);
+    total += take;
+    if (c.kind === 'general') gens += take;
+    if (total >= POOL.rules.deckMax) break;
+  }
+  return out;
+}
+
+function buildRender() {
+  const size = deckSize(), gens = deckGenerals(), R = POOL.rules;
+  const ok = size >= R.deckMin && size <= R.deckMax && gens === R.generalsInDeck;
+  const cnt = $('buildCnt');
+  cnt.textContent = t('{n} из {a}–{b} · генералов {g} из {G}',
+    { n: size, a: R.deckMin, b: R.deckMax, g: gens, G: R.generalsInDeck });
+  cnt.className = 'cnt ' + (ok ? 'good' : 'bad');
+  $('buildSave').disabled = !ok;
+
+  // Показываем только то, что есть в сундуке, сгруппированное по уровню.
+  const groups = [
+    ['Генералы', (c) => c.kind === 'general' && c.side === side],
+    ['Юниты', (c) => c.kind === 'unit' && c.side === side],
+    ['Спецкарты', (c) => c.side === 'any' && c.kind !== 'order'],
+    ['Приказы', (c) => c.kind === 'order'],
+  ];
+  const owned = new Map();
+  for (const c of COLL.cards) {
+    const k = dkey(c.name, c.tier);
+    if (!owned.has(k)) owned.set(k, { card: c, have: 0 });
+    owned.get(k).have++;
+  }
+
+  const host = $('buildList');
+  host.innerHTML = '';
+  setTimeout(() => localize($('build')), 0);
+  for (const [title, f] of groups) {
+    const items = [...owned.values()].filter((x) => f(x.card))
+      .sort((a, b) => (a.card.name < b.card.name ? -1 : a.card.name > b.card.name ? 1 : b.card.tier - a.card.tier));
+    if (!items.length) continue;
+    const h = document.createElement('h4');
+    h.textContent = t(title);
+    host.appendChild(h);
+    for (const { card, have } of items) {
+      const k = dkey(card.name, card.tier);
+      const n = deck.get(k) || 0;
+      const row = document.createElement('div');
+      row.className = 'brow t' + card.tier;
+      row.innerHTML = '<div class="info"><div class="t">' + cn(card.name)
+        + ' <span style="color:var(--tc);font-size:10px;text-transform:uppercase">'
+        + t(card.tierName) + '</span></div>'
+        + '<div class="d">' + t('в сундуке {n}', { n: have }) + (card.line ? ' · ' + t(card.line) : '')
+        + ' · ' + cardText(card) + '</div></div>'
+        + (card.power ? '<div class="p">' + card.power + '</div>' : '<div class="p"></div>');
+      const st = document.createElement('div');
+      st.className = 'step';
+      const minus = document.createElement('button');
+      minus.textContent = '−'; minus.disabled = n === 0;
+      minus.onclick = () => setCount(card, n - 1);
+      const num = document.createElement('span');
+      num.textContent = n;
+      const plus = document.createElement('button');
+      plus.textContent = '+';
+      plus.disabled = n >= have || inDeckByName(card.name) >= maxCopies(card.name)
+        || deckSize() >= R.deckMax;
+      plus.onclick = () => setCount(card, n + 1);
+      st.appendChild(minus); st.appendChild(num); st.appendChild(plus);
+      row.appendChild(st);
+      host.appendChild(row);
+    }
+  }
+}
+
+function setCount(card, n) {
+  const k = dkey(card.name, card.tier);
+  if (n <= 0) deck.delete(k);
+  else deck.set(k, Math.min(n, ownedOf(card.name, card.tier)));
+  buildRender();
+}
+
+async function buildSave() {
+  const cards = [];
+  for (const [k, v] of deck) {
+    const i = k.lastIndexOf('|');
+    for (let x = 0; x < v; x++) cards.push({ name: k.slice(0, i), tier: Number(k.slice(i + 1)) });
+  }
+  const j = await api('/api/deck', { side, cards });
+  if (!j) return;
+  buildClose();
+  toast(t('Колода сохранена: {n} карт', { n: j.size }));
+}
+
+function buildClose() { $('build').classList.add('hidden'); menuBack(); }
+
+// ── коллекция ────────────────────────────────────────────────────────────
+let COLL = null, picked = new Set();
+
+async function collOpen() {
+  hideVeil();
+  const j = await api('/api/collection');
+  if (!j) return menu();
+  COLL = j; picked.clear();
+  $('coll').classList.remove('hidden');
+  collRender();
+}
+
+// Сторона уже выбрана, поэтому возвращаемся в меню игры, а не в самое начало.
+function collClose() { $('coll').classList.add('hidden'); menuBack(); }
+
+function freeIn(ms) {
+  if (ms <= 0) return null;
+  // Считаем сразу в минутах: иначе округление вверх внутри часа давало «23 ч 60 мин».
+  const total = Math.ceil(ms / 60000);
+  const h = Math.floor(total / 60), m = total % 60;
+  return h ? t('{h} ч {m} мин', { h, m }) : t('{m} мин', { m });
+}
+
+function collRender() {
+  const c = COLL;
+  $('collDust').textContent = t('пыли {d} · карт {n} · видов {u} из {p}',
+    { d: c.dust, n: c.total, u: c.unique, p: c.poolSize });
+
+  const host = $('collList');
+  host.innerHTML = '';
+
+  // Нераспечатанное лежит сверху: это то, ради чего игрок сюда зашёл.
+  if (c.chest && c.chest.length) {
+    const h0 = document.createElement('h4');
+    h0.textContent = t('Нераспечатанные паки · {n}', { n: c.chest.length });
+    host.appendChild(h0);
+    for (const it of c.chest) {
+      const row = document.createElement('div');
+      row.className = 'pack';
+      row.innerHTML = '<div class="info"><div class="t">' + t(it.pack) + '</div>'
+        + '<div class="d">' + t(it.src === 'paid' ? 'куплен' : 'бесплатный') + '</div></div>';
+      const b = document.createElement('button');
+      b.className = 'primary';
+      b.textContent = t('Вскрыть');
+      b.onclick = () => chestOpen(it);
+      row.appendChild(b);
+      host.appendChild(row);
+    }
+  }
+
+  const h1 = document.createElement('h4');
+  h1.textContent = t('Магазин');
+  host.appendChild(h1);
+  for (const p of c.packs) {
+    const wait = p.cooldownH ? freeIn(c.freeAt - Date.now()) : null;
+    const row = document.createElement('div');
+    row.className = 'pack';
+    const price = p.priceGram ? p.priceGram + ' GRAM' : t('раз в сутки');
+    row.innerHTML = '<div class="info"><div class="t">' + t(p.name) + ' · ' + price + '</div>'
+      + '<div class="d">' + t('{n} карты, одна гарантированно {tier}',
+        { n: p.cards, tier: t(c.tierNames[p.guarantee]) }) + '</div></div>';
+    const b = document.createElement('button');
+    b.textContent = wait ? wait : t(p.priceGram ? 'Купить' : 'Забрать');
+    b.disabled = !!wait;
+    b.onclick = () => (p.priceGram ? packBuy(p) : packFree());
+    row.appendChild(b);
+    host.appendChild(row);
+  }
+
+  const h = document.createElement('h4');
+  h.textContent = t('Карты · выбрано {n}', { n: picked.size });
+  host.appendChild(h);
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  for (const card of c.cards) {
+    const d = document.createElement('div');
+    d.className = 'cc t' + card.tier + (picked.has(card.id) ? ' sel' : '');
+    d.innerHTML = '<div class="r">' + med(card) + '<span class="tg">'
+      + t(card.tierName) + '</span></div>'
+      + '<div class="n">' + cn(card.name) + '</div>'
+      + '<div class="r"><span class="no">#' + String(card.no).padStart(4, '0') + '</span>'
+      + '<span class="pw">' + (card.kind === 'unit' || card.kind === 'general' ? card.power : '') + '</span></div>';
+    cardArt(d, card);
+    d.onclick = () => {
+      if (picked.has(card.id)) picked.delete(card.id); else picked.add(card.id);
+      collRender();
+    };
+    grid.appendChild(d);
+  }
+  host.appendChild(grid);
+  localize($('coll'));
+
+  // Слияние возможно только для трёх одинаковых карт одного уровня.
+  const sel = c.cards.filter((x) => picked.has(x.id));
+  const same = sel.length === c.mergeNeed && sel.every((x) => x.name === sel[0].name
+    && x.tier === sel[0].tier) && sel[0].tier < c.tierNames.length - 1;
+  const cost = same ? c.mergeCost[sel[0].tier] : 0;
+  $('btnMerge').disabled = !same || c.dust < cost;
+  $('btnMerge').textContent = same ? t('Слить за {n}', { n: cost }) : t('Слить');
+  $('btnBurn').disabled = !sel.length;
+  $('btnBurn').textContent = sel.length
+    ? t('Сжечь {n} на {d}', { n: sel.length, d: sel.reduce((a, x) => a + c.burnTable[x.tier], 0) })
+    : t('Сжечь');
+}
+
+async function doMerge() {
+  const j = await api('/api/collection/merge', { ids: [...picked] });
+  if (!j) return;
+  picked.clear();
+  COLL = await api('/api/collection');
+  collRender();
+  toast(t('Получилась карта: {c} ({tier})', { c: cn(j.card.name), tier: t(j.card.tierName) }));
+}
+
+async function doBurn() {
+  const j = await api('/api/collection/burn', { ids: [...picked] });
+  if (!j) return;
+  picked.clear();
+  COLL = await api('/api/collection');
+  collRender();
+}
+
+// ── вскрытие пака смахиванием ────────────────────────────────────────────
+let openCards = null;
+
+async function packFree() {
+  const j = await api('/api/pack/free', {});
+  if (!j) return;
+  COLL = await api('/api/collection');
+  collRender();
+  toast(t('Пак лежит в сундуке, вскройте когда захотите'));
+}
+
+async function chestOpen(item) {
+  const j = await api('/api/pack/open', { itemId: item.id });
+  if (!j) return;
+  showOpening(j.cards, item.pack);
+}
+
+function showOpening(cards, packName) {
+  openCards = cards;
+  $('envLbl').textContent = t(packName);
+  const env = $('envelope');
+  env.className = '';
+  env.style.transform = '';
+  env.style.opacity = '1';
+  $('openSay').style.opacity = '1';
+  $('openSay').textContent = t('Смахните, чтобы открыть');
+  $('openDone').classList.remove('on');
+  for (const f of document.querySelectorAll('.flyer')) f.remove();
+  $('open').classList.remove('hidden');
+  armSwipe();
+}
+
+// Пакет рвётся под пальцем, а не по кнопке: в этом вся ценность момента.
+function armSwipe() {
+  const env = $('envelope');
+  let y0 = null, torn = false;
+  const start = (e) => { y0 = (e.touches ? e.touches[0] : e).clientY; };
+  const moveH = (e) => {
+    if (y0 === null || torn) return;
+    const y = (e.touches ? e.touches[0] : e).clientY;
+    const d = y - y0;
+    if (d > 0) env.style.transform = 'translateY(' + Math.min(d, 160) + 'px) rotate('
+      + Math.min(d / 12, 14) + 'deg)';
+    if (d > 90) { torn = true; tear(); }
+    e.preventDefault();
+  };
+  const end = () => {
+    if (torn) return;
+    y0 = null;
+    env.style.transform = '';
+  };
+  for (const [ev, fn] of [['pointerdown', start], ['pointermove', moveH], ['pointerup', end],
+    ['touchstart', start], ['touchmove', moveH], ['touchend', end]]) {
+    env.addEventListener(ev, fn, { passive: false });
+  }
+  // Мышью на десктопе смахивать неудобно, поэтому клик тоже открывает.
+  env.addEventListener('click', () => { if (!torn) { torn = true; tear(); } });
+}
+
+function tear() {
+  const env = $('envelope');
+  env.classList.add('torn');
+  env.style.transform = 'translateY(280px) rotate(18deg)';
+  env.style.opacity = '0';
+  $('openSay').style.opacity = '0';
+  // Старшая карта показывается последней и медленнее остальных.
+  const order = [...openCards].sort((a, b) => a.tier - b.tier);
+  order.forEach((card, i) => {
+    setTimeout(() => flyOut(card, i, order.length), 260 + i * 420);
+  });
+  setTimeout(() => $('openDone').classList.add('on'), 300 + order.length * 420 + 900);
+}
+
+function flyOut(card, i, n) {
+  const host = $('open');
+  const f = document.createElement('div');
+  f.className = 'flyer t' + card.tier;
+  const spread = (i - (n - 1) / 2) * 108;
+  f.style.transform = 'translate(' + spread + 'px,-40px) rotate(' + (i - (n - 1) / 2) * 7 + 'deg)';
+  f.innerHTML = '<div class="inner"><div class="back">👑</div>'
+    + '<div class="face"><div>' + (ART[card.name] ? '<span class="artbig" style="background-image:url(art/'
+      + ART[card.name] + '.webp)"></span>' : med(card, 'big'))
+    + '<div class="n">' + cn(card.name) + '</div>'
+    + '<div class="tg">' + t(card.tierName) + '</div></div>'
+    + '<div><div class="pw">' + (card.kind === 'unit' || card.kind === 'general' ? card.power : '·') + '</div>'
+    + '<div class="no">#' + String(card.no).padStart(4, '0') + '</div></div></div></div>';
+  host.appendChild(f);
+  const slow = i === n - 1 ? 620 : 300;
+  setTimeout(() => {
+    const inner = f.querySelector('.inner');
+    if (inner) inner.style.transitionDuration = (slow / 1000) + 's';
+    f.classList.add('up');
+  }, 240);
+}
+
+async function openFinish(toColl) {
+  $('open').classList.add('hidden');
+  COLL = await api('/api/collection');
+  picked.clear();
+  if (toColl) { $('coll').classList.remove('hidden'); }
+  collRender();
+}
+
+// ── покупка пака за GRAM ─────────────────────────────────────────────────
+// Товар выдаёт сервер по факту перевода в цепочке. Клиент только показывает
+// счёт и ждёт: нажатие «я оплатил» тут ничего не решает и его нет.
+let invPoll = null;
+
+async function packBuy(pack) {
+  const inf = await api('/api/crownpay/info');
+  const price = inf && inf.ready && inf.rate ? Math.ceil(pack.priceGram * inf.rate) : 0;
+  if (!price) return packBuyGram(pack.name);           // CrownPay недоступен — по-старому, переводом GRAM
+  $('coll').classList.add('hidden');
+  const nm = esc(pack.name).replace(/'/g, "\\'");
+  veil('<h2>' + t(pack.name) + '</h2><p>' + t('Баланс') + ': <b>' + inf.balance + ' CROWN</b> · '
+    + t('цена {c} CROWN', { c: price }) + '</p><div class="mgrid">'
+    + (inf.balance >= price
+      ? '<button class="primary" onclick="packBuyCrown(\'' + nm + '\')">' + t('Купить за {c} CROWN', { c: price }) + '</button>'
+      : '<button class="primary" onclick="topupMenu(' + Math.ceil(price - inf.balance) + ')">' + t('Пополнить баланс') + '</button>')
+    + '<button onclick="packBuyGram(\'' + nm + '\')">' + t('Оплатить {g} GRAM переводом', { g: pack.priceGram }) + '</button></div>'
+    + '<p style="margin:8px 0 0"><button onclick="payStop()">' + t('Назад') + '</button></p>');
+}
+async function packBuyGram(name) {
+  const inv = await api('/api/pack/buy', { name });
+  if (!inv) return;
+  showInvoice(inv);
+}
+async function packBuyCrown(name) {
+  const r = await api('/api/pack/buycrown', { name });
+  if (!r) return;
+  hideVeil();
+  COLL = await api('/api/collection');
+  $('coll').classList.remove('hidden');
+  collRender();
+  toast(t('Пак куплен, он в сундуке') + ' · −' + r.price + ' CROWN');
+}
+
+// ── баланс CROWN: пополнение в CROWN или GRAM через CrownPay, как в Basilisk ─────────
+// Счёт выставляет хаб Crown Miner, перевод подтверждается в кошельке игрока через TON Connect,
+// зачисляет сервер по подтверждению хаба. Клиент только показывает и ждёт.
+let TC = null;
+function tcUI() {
+  if (TC) return TC;
+  if (!window.TON_CONNECT_UI) return null;
+  TC = new TON_CONNECT_UI.TonConnectUI({ manifestUrl: location.origin + '/play/tonconnect-manifest.json' });
+  return TC;
+}
+async function tcAddress() {
+  const ui = tcUI();
+  if (!ui) { toast(t('Кошелёк недоступен, обновите страницу')); return ''; }
+  try { await ui.connectionRestored; } catch (e) {}
+  if (ui.account && ui.account.address) return ui.account.address;
+  return await new Promise((res) => {
+    let off = () => {};
+    const tm = setTimeout(() => { off(); res(''); }, 180000);
+    off = ui.onStatusChange((w) => { if (w && w.account) { clearTimeout(tm); off(); res(w.account.address); } });
+    ui.openModal().catch(() => {});
+  });
+}
+let TOPUP = null;
+async function topupMenu(need) {
+  hideVeil(); $('coll').classList.add('hidden');
+  const inf = await api('/api/crownpay/info');
+  if (!inf) return;
+  if (!inf.ready) return veil('<h2>' + t('Пополнить баланс') + '</h2><p>' + t('Пополнять можно, только зайдя через Телеграм.') + '</p>'
+    + '<p style="margin:8px 0 0"><button onclick="menu()">' + t('Назад') + '</button></p>');
+  TOPUP = inf;
+  const sums = [100, 500, 1000, 5000];
+  if (need && need >= inf.min && !sums.includes(need)) sums.unshift(need);
+  veil('<h2>' + t('Пополнить баланс') + '</h2>'
+    + '<p>' + t('Баланс') + ': <b>' + inf.balance + ' CROWN</b> · ' + t('курс: 1 GRAM = {r} CROWN', { r: Math.round(inf.rate) }) + '</p>'
+    + '<p>' + t('Сколько CROWN зачислить?') + '</p><div class="mgrid">'
+    + sums.slice(0, 4).map((n) => '<button onclick="topupPay(' + n + ')">' + n + ' CROWN</button>').join('') + '</div>'
+    + '<div class="row2" style="margin-top:8px"><button onclick="topupPay(0)">' + t('Другая сумма') + '</button>'
+    + '<button onclick="menu()">' + t('Назад') + '</button></div>');
+}
+function topupPay(n) {
+  const inf = TOPUP; if (!inf) return;
+  if (!n) {
+    n = Math.round(Number(prompt(t('Сколько CROWN зачислить?') + ' (' + inf.min + '–' + inf.max + ')')) || 0);
+    if (!n) return;
+  }
+  if (n < inf.min || n > inf.max) return toast(t('Неверная сумма'));
+  const g = Math.max(0.01, n / inf.rate).toFixed(n / inf.rate < 1 ? 3 : 2);
+  veil('<h2>' + t('Пополнить на {n} CROWN', { n }) + '</h2><p>' + t('Чем оплатить?') + '</p>'
+    + '<div class="mgrid"><button class="primary" onclick="topupGo(' + n + ',\'crown\')">' + t('Оплатить {n} CROWN', { n }) + '</button>'
+    + '<button onclick="topupGo(' + n + ',\'gram\')">' + t('Оплатить ≈{g} GRAM', { g }) + '</button></div>'
+    + '<p class="note" style="margin-top:8px">' + t('GRAM пересчитываются в CROWN по курсу пула. Сеть возьмёт небольшую плату за перевод.') + '</p>'
+    + '<p style="margin:8px 0 0"><button onclick="topupMenu()">' + t('Назад') + '</button></p>');
+}
+async function topupGo(n, pay) {
+  const ui = tcUI();
+  const addr = await tcAddress();
+  if (!addr) return topupMenu();
+  const q = await api('/api/crownpay/quote', { crown: n, pay, wallet: addr });
+  if (!q) return topupMenu();
+  veil('<h2>' + t('Подтвердите перевод в кошельке') + '</h2><p>'
+    + (pay === 'crown' ? q.crown + ' CROWN' : q.gram + ' GRAM') + ' → ' + q.crown + ' CROWN ' + t('на баланс') + '</p>');
+  try {
+    await ui.sendTransaction({ validUntil: Math.floor(Date.now() / 1000) + 600,
+      messages: [{ address: q.to, amount: String(q.amount), payload: q.payload || undefined }] });
+  } catch (e) {
+    return veil('<h2>' + t('Перевод отменён') + '</h2><p style="margin:8px 0 0"><button onclick="topupMenu()">' + t('Назад') + '</button></p>');
+  }
+  veil('<h2>' + t('Ждём подтверждение сети') + '</h2><p>' + t('Обычно это до минуты. Окно можно закрыть: баланс пополнится сам.') + '</p>'
+    + '<p style="margin:8px 0 0"><button onclick="menu()">' + t('Закрыть') + '</button></p>');
+  const t0 = Date.now();
+  while (Date.now() - t0 < 8 * 60000) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const st = await api('/api/crownpay/status/' + q.qid, null, true);
+    if (st && st.paid) {
+      toast('+' + st.crown + ' CROWN ✅');
+      return veil('<h2>' + t('Баланс пополнен') + '</h2><p>+' + st.crown + ' CROWN · ' + t('Баланс') + ': <b>' + st.balance + ' CROWN</b></p>'
+        + '<p style="margin:8px 0 0"><button class="primary" onclick="menu()">' + t('Готово') + '</button></p>');
+    }
+  }
+}
+window.topupMenu = topupMenu; window.topupPay = topupPay; window.topupGo = topupGo;
+
+// ── вывод CROWN на привязанный кошелёк (хаб CrownPay). Правила считает сервер, тут только показ ──
+let WD = null;
+const WD_ST = { queued: 'в очереди', sending: 'отправляется', review: 'ждёт проверки', check: 'проверяется',
+  sent: 'отправлено', rejected: 'отклонено', cancelled: 'отменено', failed: 'не прошло' };
+function wdRow(w) {
+  return '<p class="note" style="margin:4px 0">#' + w.id + ' · ' + w.amount + ' → ' + w.send + ' CROWN · <b>' + t(WD_ST[w.status] || w.status) + '</b>'
+    + (w.link ? ' · <a href="#" onclick="payOpen(\'' + w.link + '\');return false" style="color:#d9a441">' + t('в кошельке') + '</a>' : '')
+    + (w.status === 'review' ? ' · <a href="#" onclick="wdCancel(' + w.id + ');return false" style="color:#d9a441">' + t('отменить') + '</a>' : '')
+    + '</p>';
+}
+async function wdMenu() {
+  hideVeil(); $('coll').classList.add('hidden');
+  const inf = await api('/api/withdraw/info');
+  if (!inf) return;
+  const back = '<p style="margin:8px 0 0"><button onclick="menu()">' + t('Назад') + '</button></p>';
+  if (!inf.ready) return veil('<h2>' + t('Вывод CROWN') + '</h2><p>' + t('Выводить можно, только зайдя через Телеграм') + '</p>' + back);
+  WD = inf;
+  let b = '<p>' + t('Баланс') + ': <b>' + inf.balance + ' CROWN</b> · ' + t('доступно к выводу') + ': <b>' + inf.withdrawable + ' CROWN</b></p>';
+  if (inf.bonus > 0) b += '<p class="note">' + t('Подарочные CROWN ({n}) можно тратить в игре, но не выводить.', { n: inf.bonus }) + '</p>';
+  b += '<p class="note">' + t('Минимум {m} CROWN, комиссия {f}%. Без ожидания до {a} CROWN в сутки, сверх этого после проверки администратором.',
+    { m: inf.min, f: Math.round(inf.fee * 100), a: inf.autoDay }) + '</p>';
+  if (!inf.wallet) {
+    b += '<p>' + t('Сначала привяжите кошелёк') + '</p><div class="row2"><button class="primary" onclick="walletMenu()">' + t('Указать кошелёк') + '</button></div>';
+  } else {
+    b += '<p>' + t('Кошелёк') + ': <b style="word-break:break-all;font-size:11px">' + esc(inf.wallet) + '</b></p>';
+    if (!inf.enabled) b += '<p><b>' + t('Вывод временно выключен') + '</b></p>';
+    else if (inf.holdUntil) b += '<p>' + t('Кошелёк недавно сменён: вывод откроется {d}', { d: new Date(inf.holdUntil).toLocaleString() }) + '</p>';
+    else if (inf.open) b += '<p>' + t('Прошлая заявка ещё в работе') + '</p>';
+    else if (inf.withdrawable < inf.min) b += '<p>' + t('Для вывода нужно не меньше {m} CROWN', { m: inf.min }) + '</p>';
+    else b += '<div class="row2"><button class="primary" onclick="wdAsk()">' + t('Вывести') + '</button></div>';
+  }
+  if (inf.list && inf.list.length) b += '<h4>' + t('Мои заявки') + '</h4>' + inf.list.map(wdRow).join('');
+  veil('<div id="wdBox"><h2>' + t('Вывод CROWN') + '</h2>' + b + back + '</div>');
+}
+function wdAsk() {
+  const inf = WD; if (!inf) return;
+  const top = Math.min(inf.withdrawable, inf.max);
+  const raw = prompt(t('Сколько CROWN вывести?') + ' (' + inf.min + '–' + top + ')', String(Math.floor(top)));
+  if (!raw) return;
+  const n = Math.floor(Number(String(raw).replace(',', '.')) * 100) / 100;
+  if (!(n >= inf.min) || n > top) return toast(t('Неверная сумма'));
+  const fee = Math.round(n * inf.fee * 100) / 100, send = Math.round((n - fee) * 100) / 100;
+  const manual = inf.dayUsed + n > inf.autoDay;
+  veil('<h2>' + t('Вывести {n} CROWN', { n }) + '</h2><p>' + t('Комиссия {f} CROWN, на кошелёк придёт {s} CROWN.', { f: fee, s: send }) + '</p>'
+    + '<p class="note" style="word-break:break-all">' + esc(inf.wallet) + '</p>'
+    + (manual ? '<p class="note">' + t('Сумма за сутки больше {a} CROWN: заявку проверит администратор.', { a: inf.autoDay }) + '</p>' : '')
+    + '<div class="row2"><button class="primary" onclick="wdGo(' + n + ')">' + t('Подтвердить') + '</button>'
+    + '<button onclick="wdMenu()">' + t('Назад') + '</button></div>');
+}
+async function wdGo(n) {
+  const r = await api('/api/withdraw/request', { amount: n });
+  if (!r) return wdMenu();
+  toast(r.status === 'review' ? t('Заявка принята, ждёт проверки') : t('Заявка принята, отправляем'));
+  await wdMenu();
+  if (r.status !== 'queued') return;
+  for (let i = 0; i < 36; i++) {
+    await new Promise((ok) => setTimeout(ok, 5000));
+    const inf = await api('/api/withdraw/info', null, true);
+    const w = inf && (inf.list || []).find((x) => x.id === r.id);
+    if (!w || w.status === 'queued' || w.status === 'sending') continue;
+    if (w.status === 'sent') toast(t('Вывод отправлен ✅'));
+    if (document.getElementById('wdBox') && !$('veil').classList.contains('hidden')) wdMenu();
+    return;
+  }
+}
+async function wdCancel(id) {
+  const r = await api('/api/withdraw/cancel', { id });
+  if (r) toast(t('Заявка отменена'));
+  wdMenu();
+}
+window.wdMenu = wdMenu; window.wdAsk = wdAsk; window.wdGo = wdGo; window.wdCancel = wdCancel;
+window.packBuyCrown = packBuyCrown; window.packBuyGram = packBuyGram;
+
+function showInvoice(inv) {
+  $('coll').classList.add('hidden');
+  veil('<h2>' + t(inv.pack) + '</h2>'
+    + '<p>' + t('Переведите {sum} и обязательно оставьте комментарий {c}. Без комментария платёж не опознается.',
+      { sum: '<b>' + inv.gram + ' GRAM</b>', c: '<b>' + inv.comment + '</b>' }) + '</p>'
+    + '<p style="word-break:break-all;font-size:11px">' + inv.address + '</p>'
+    + '<div class="row2"><button class="primary" onclick="payOpen(\'' + inv.link + '\')">' + t('Открыть кошелёк') + '</button>'
+    + '<button onclick="payCopy(\'' + inv.address + '\')">' + t('Скопировать адрес') + '</button></div>'
+    + '<p style="margin:12px 0 0" id="invState">' + t('Ждём перевод. Пак придёт в сундук сам.') + '</p>'
+    + '<p style="margin:10px 0 0"><button onclick="payStop()">' + t('Закрыть') + '</button></p>');
+  clearInterval(invPoll);
+  invPoll = setInterval(async () => {
+    const st = await api('/api/pack/invoice/' + inv.id, null, true);
+    if (!st) return;
+    if (st.status === 'paid') {
+      clearInterval(invPoll); invPoll = null;
+      hideVeil();
+      COLL = await api('/api/collection');
+      $('coll').classList.remove('hidden');
+      collRender();
+      toast(t('Оплата получена, пак в сундуке'));
+    } else if (st.status === 'short') {
+      const el = $('invState');
+      if (el) el.textContent = t('Пришло меньше нужного. Владельцу отправлено уведомление.');
+    }
+  }, 6000);
+}
+
+function payOpen(link) {
+  if (tg && tg.openLink) { try { tg.openLink(link); return; } catch (e) {} }
+  window.location.href = link;
+}
+
+function payCopy(addr) {
+  try { navigator.clipboard.writeText(addr); toast(t('Адрес скопирован')); }
+  catch (e) { prompt(t('Скопируйте адрес'), addr); }
+}
+
+function payStop() {
+  clearInterval(invPoll); invPoll = null;
+  hideVeil();
+  $('coll').classList.remove('hidden');
+}
+
+// ── кошелёк и Гидры ──────────────────────────────────────────────────────
+async function walletMenu() {
+  const me = await api('/api/me');
+  if (!me) return;
+  const has = me.wallet
+    ? '<p>' + t('Кошелёк') + ': <b style="word-break:break-all;font-size:11px">' + me.wallet + '</b><br>'
+      + t('Гидр закреплено') + ': <b>' + me.nft + '</b> · ' + t('лига') + ': <b>'
+      + (me.league === 'nft' ? 'NFT' : t('открытая')) + '</b></p>'
+    : '<p>' + t('Кошелёк не привязан, вы играете в открытой лиге.') + '</p>';
+  const wx = me.nft >= 2
+    ? '<p>' + t('Иммунитет к погоде') + ': <b>' + (me.wxImmune ? t(me.wxImmune) : t('не выбран')) + '</b><br>'
+      + ['ближний', 'дальний', 'осадная'].map((l) =>
+        '<button style="margin:4px 4px 0 0;padding:5px 9px" onclick="wxPick(\'' + l + '\')">'
+        + t(l) + '</button>').join('') + '</p>'
+    : '';
+  const bal = me.tg ? '<p>' + t('Баланс') + ': <b>' + (me.crown || 0) + ' CROWN</b></p>'
+    + '<div class="row2" style="margin-bottom:12px"><button class="primary" onclick="topupMenu()">' + t('Пополнить CROWN или GRAM') + '</button>'
+    + '<button onclick="wdMenu()">' + t('Вывести') + '</button></div>' : '';
+  veil('<h2>' + t('Кошелёк и Гидры') + '</h2>' + bal + has + wx
+    + '<p>' + t('Гидра-NFT проверяется тем же способом, что и в городе. Один NFT считается за один аккаунт: если он уже закреплён за другим, здесь он не засчитается.') + '</p>'
+    + '<div class="row2"><button class="primary" onclick="walletBind()">' + t('Указать кошелёк') + '</button>'
+    + (me.wallet ? '<button onclick="walletRefresh()">' + t('Перепроверить') + '</button>' : '')
+    + '</div><p style="margin:10px 0 0"><button onclick="menu()">' + t('Назад') + '</button></p>');
+}
+
+async function walletBind() {
+  const a = prompt(t('Адрес вашего TON-кошелька'));
+  if (!a) return walletMenu();
+  const r = await api('/api/wallet', { address: a.trim() });
+  if (!r) return walletMenu();
+  toast(t('Гидр засчитано: {n}', { n: r.hydras })
+    + (r.taken ? ' (' + t('занято другим аккаунтом: {n}', { n: r.taken }) + ')' : ''));
+  walletMenu();
+}
+
+async function walletRefresh() {
+  const r = await api('/api/wallet/refresh', {});
+  if (r) toast(t('Гидр засчитано: {n}', { n: r.hydras }));
+  walletMenu();
+}
+
+// ── турнир, задания, профиль, обмен ──────────────────────────────────────
+// Откуда открыли панель, туда и возвращаемся. Иначе сундук оставался поверх
+// меню и молча перехватывал нажатия.
+let panelFrom = null;
+
+function panel(title, sub, html, act) {
+  panelFrom = $('coll').classList.contains('hidden') ? null : 'coll';
+  $('coll').classList.add('hidden');
+  $('panelTitle').textContent = t(title);
+  $('panelSub').textContent = sub || '';
+  $('panelList').innerHTML = html;
+  const b = $('panelAct');
+  if (act) { b.classList.remove('hidden'); b.textContent = act.text; b.onclick = act.fn; }
+  else b.classList.add('hidden');
+  hideVeil();
+  $('panel').classList.remove('hidden');
+  localize($('panel'));
+}
+
+// Возвращаемся туда, откуда пришли: из сундука в сундук, иначе в меню игры.
+function panelClose() {
+  $('panel').classList.add('hidden');
+  if (panelFrom === 'coll') { panelFrom = null; $('coll').classList.remove('hidden'); return; }
+  menuBack();
+}
+
+const esc = (t) => String(t).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+
+function when(ms) {
+  const left = ms - Date.now();
+  if (left <= 0) return t('скоро закончится');
+  const d = Math.floor(left / 86400000), h = Math.floor((left % 86400000) / 3600000);
+  return d ? t('осталось {d} д {h} ч', { d, h }) : t('осталось {h} ч', { h });
+}
+
+async function seasonOpen() {
+  const s = await api('/api/season');
+  if (!s) return;
+  if (!s.active) return panel('Турнир', '', '<p class="d">' + t('Сезон пока не идёт.') + '</p>');
+  const rows = s.top.length
+    ? s.top.map((x, i) => '<div class="prow"><div class="info"><div class="t">'
+      + (i + 1) + '. ' + esc(x.name) + '</div><div class="d">' + t('побед {w} из {g}', { w: x.wins, g: x.games })
+      + '</div></div><div class="n">' + x.points + '</div></div>').join('')
+    : '<p class="d">' + t('Пока никто не сыграл.') + '</p>';
+  const head = '<div class="prow"><div class="info"><div class="t">' + t('Призовой фонд') + '</div>'
+    + '<div class="d">' + when(s.endsAt) + ' · ' + t('участников {n}', { n: s.players }) + '</div></div>'
+    + '<div class="n">' + s.pool + ' GRAM</div></div>'
+    + '<p class="d" style="margin:8px 0 0">'
+    + t('Победа даёт {w} очка, сыгранная партия {l}. Фонд делится между первой тройкой как {p} процентов. Очки идут только за партии между участниками.',
+      { w: s.winPoints, l: s.lossPoints, p: s.prizes.join(' / ') }) + '</p>'
+    + '<h4>' + t('Таблица') + '</h4>' + rows;
+  panel('Турнир', s.joined ? (s.place ? t('вы в турнире, место {n}', { n: s.place }) : t('вы в турнире'))
+    : t('вы не участвуете'),
+    head, s.joined ? null : { text: t('Войти за {g} GRAM', { g: s.entryGram }), fn: seasonJoin });
+}
+
+async function seasonJoin() {
+  const inv = await api('/api/season/join', {});
+  if (!inv) return;
+  $('panel').classList.add('hidden');
+  showInvoice(inv);
+}
+
+async function tasksOpen() {
+  const j = await api('/api/tasks');
+  if (!j) return;
+  const rows = j.tasks.map((k) => '<div class="prow"><div class="info"><div class="t">'
+    + esc(t(k.title)) + '</div><div class="d">'
+    + t('{d} из {n} · награда {x} пыли', { d: k.done, n: k.need, x: k.dust }) + '</div></div>'
+    + (k.claimed ? '<span class="d">' + t('получено') + '</span>'
+      : k.ready ? '<button class="primary" onclick="taskClaim(\'' + k.id + '\')">' + t('Забрать') + '</button>'
+        : '<span class="d">—</span>') + '</div>').join('');
+  panel('Задания', t('обновляются каждый день'), rows);
+}
+
+async function taskClaim(id) {
+  const j = await api('/api/tasks/claim', { id });
+  if (j) toast(t('Получено {n} пыли', { n: j.got }));
+  tasksOpen();
+}
+
+async function profileOpen() {
+  const [me, hist, refs] = [await api('/api/me'), await api('/api/history'), await api('/api/refs')];
+  if (!me) return;
+  const h = (hist && hist.history) || [];
+  const rows = h.length ? h.map((x) => '<div class="prow"><div class="info"><div class="t '
+    + (x.won ? 'win' : x.draw ? '' : 'lose') + '">'
+    + t(x.won ? 'Победа' : x.draw ? 'Ничья' : 'Поражение') + ' · ' + esc(x.foe) + '</div>'
+    + '<div class="d">' + t(x.pvp ? 'с человеком' : 'с ботом') + ' · '
+    + t('раунды {r} · очки {s}', { r: x.rounds, s: x.score }) + '</div></div></div>').join('')
+    : '<p class="d">' + t('Партий пока не было.') + '</p>';
+  // Реферальная ссылка видна целиком, копируется одной кнопкой; ниже — кто по ней пришёл.
+  const invList = refs && refs.list && refs.list.length
+    ? refs.list.map((x) => '<div class="prow"><div class="info"><div class="t">' + esc(x.name) + '</div>'
+      + '<div class="d">' + (x.at ? new Date(x.at).toLocaleDateString() + ' · ' : '') + t(x.via === 'bot' ? 'через бота' : 'через игру')
+      + ' · ' + t('партий {n}', { n: x.games }) + (x.wallet ? ' · ' + t('кошелёк') : '')
+      + (x.deps ? ' · ' + t('пополнений {n} · {c} CROWN', { n: x.deps, c: x.depCrown }) : '')
+      + (x.buys ? ' · ' + t('покупок {n} · {g} GRAM', { n: x.buys, g: x.gram }) : '') + '</div></div></div>').join('')
+    : '<p class="d">' + t('По вашей ссылке пока никто не пришёл.') + '</p>';
+  const ref = refs && refs.tg
+    ? '<div class="prow"><div class="info"><div class="t">' + t('Ваша ссылка') + '</div>'
+      + '<div class="d">' + t('приглашено {n} · за каждого {d} пыли, за первую покупку пак «{p}»',
+        { n: refs.invited, d: refs.dustPerInvite, p: t(refs.packPerPurchase) }) + '</div></div></div>'
+      + '<div class="reflink" id="refLink" onclick="refCopy()">' + esc(refs.link || '') + '</div>'
+      + '<div class="row2"><button class="primary" id="refCopyBtn" onclick="refCopy()">' + t('Копировать') + '</button>'
+      + '<button onclick="refShare()">' + t('Позвать') + '</button></div>'
+      + '<h4>' + t('Пришли по вашей ссылке') + ' · ' + refs.invited + '</h4>' + refFunnel(refs) + invList
+    : '<p class="d">' + t('Приглашать можно, только зайдя через Телеграм.') + '</p>';
+  panel('Профиль', me.name + ' · ' + t(me.league === 'nft' ? 'лига NFT' : 'открытая лига'),
+    '<div class="prow"><div class="info"><div class="t">' + t('Счёт побед') + '</div>'
+    + '<div class="d">' + t('партий {n}', { n: me.stats.games }) + '</div></div>'
+    + '<div class="n">' + me.stats.wins + '</div></div>'
+    + '<h4>' + t('Друзья') + '</h4>' + ref + '<h4>' + t('Последние партии') + '</h4>' + rows);
+}
+
+// ── обмен картами ────────────────────────────────────────────────────────
+let swapGive = new Set(), swapWant = null;
+
+async function swapOpen() {
+  const [j, c] = [await api('/api/swap'), await api('/api/collection')];
+  if (!j) return;
+  COLL = c || COLL;
+  const rows = j.offers.length ? j.offers.map((o) => '<div class="prow"><div class="info">'
+    + '<div class="t">' + t('{who} отдаёт {n} × {c} ({tier})', { who: esc(o.name), n: o.count,
+      c: esc(cn(o.give[0].name)), tier: t(COLL.tierNames[o.give[0].tier]) }) + '</div>'
+    + '<div class="d">' + t('хочет {n} × {c} ({tier})', { n: o.count, c: esc(cn(o.wantName)),
+      tier: t(COLL.tierNames[o.wantTier]) }) + '</div></div>'
+    + (o.mine ? '<button onclick="swapCancel(\'' + o.id + '\')">' + t('Снять') + '</button>'
+      : '<button class="primary" onclick="swapAccept(\'' + o.id + '\',\'' + esc(o.wantName)
+        + '\',' + o.wantTier + ',' + o.count + ')">' + t('Обменять') + '</button>') + '</div>').join('')
+    : '<p class="d">' + t('Предложений пока нет.') + '</p>';
+  panel('Обмен', t('равное на равное, один уровень'),
+    '<p class="d">' + t('Меняться можно только одинаковым числом карт одного уровня. Обмен не создаёт новых карт, поэтому он безопасен для экономики.') + '</p>'
+    + '<h4>' + t('Предложения') + '</h4>' + rows,
+    { text: t('Выставить своё'), fn: swapCreateStart });
+}
+
+function swapCreateStart() {
+  const cards = COLL.cards;
+  const byKey = new Map();
+  for (const c of cards) {
+    const k = c.name + '|' + c.tier;
+    if (!byKey.has(k)) byKey.set(k, { c, n: 0 });
+    byKey.get(k).n++;
+  }
+  const opts = [...byKey.values()].filter((x) => x.n >= 2)
+    .map((x) => cn(x.c.name) + ' (' + t(x.c.tierName) + ') ×' + x.n);
+  if (!opts.length) return toast(t('Нужны хотя бы две одинаковые карты'));
+  const pick = prompt(t('Что отдаёте? Напишите название карты.') + '\n\n' + t('Лишние у вас:') + '\n'
+    + opts.slice(0, 12).join('\n'));
+  if (!pick) return swapOpen();
+  // Название вводят на языке карт; на сервер уходит русское имя карты.
+  const same1 = (name, typed) => [name, cn(name)].some((v) => v.toLowerCase() === typed.trim().toLowerCase());
+  const give = cards.filter((x) => same1(x.name, pick));
+  if (!give.length) return toast(t('Такой карты в сундуке нет'));
+  const tier = give[0].tier;
+  const same = give.filter((x) => x.tier === tier);
+  const n = Math.min(2, same.length);
+  const want = prompt(t('Что хотите взамен? Название карты того же уровня ({tier}), {n} шт.',
+    { tier: t(COLL.tierNames[tier]), n }));
+  if (!want) return swapOpen();
+  const wc = POOL && POOL.cards.find((x) => same1(x.name, want));
+  api('/api/swap/create', { give: same.slice(0, n).map((x) => x.id), wantName: wc ? wc.name : want.trim(), wantTier: tier })
+    .then((r) => { if (r) toast(t('Предложение выставлено')); swapOpen(); });
+}
+
+async function swapAccept(id, wantName, wantTier, count) {
+  const mine = COLL.cards.filter((x) => x.name === wantName && x.tier === wantTier);
+  if (mine.length < count) return toast(t('У вас нет {n} таких карт', { n: count }));
+  const r = await api('/api/swap/accept', { id, pay: mine.slice(0, count).map((x) => x.id) });
+  if (r) toast(t('Обмен состоялся: {c}', { c: r.got.map((x) => cn(x.name)).join(', ') }));
+  swapOpen();
+}
+
+async function swapCancel(id) {
+  await api('/api/swap/cancel', { id });
+  swapOpen();
+}
+
+window.panelClose = panelClose; window.seasonOpen = seasonOpen; window.seasonJoin = seasonJoin;
+window.tasksOpen = tasksOpen; window.taskClaim = taskClaim; window.profileOpen = profileOpen;
+window.swapOpen = swapOpen; window.swapAccept = swapAccept; window.swapCancel = swapCancel;
+window.swapCreateStart = swapCreateStart;
+window.packBuy = packBuy; window.packFree = packFree; window.chestOpen = chestOpen;
+window.payOpen = payOpen; window.payCopy = payCopy; window.payStop = payStop;
+async function wxPick(line) {
+  const r = await api('/api/wallet/weather', { line });
+  if (r) toast(t('Иммунитет: {l}', { l: t(line) }));
+  walletMenu();
+}
+
+window.walletMenu = walletMenu; window.walletBind = walletBind; window.walletRefresh = walletRefresh;
+window.wxPick = wxPick;
+window.collOpen = collOpen; window.collClose = collClose;
+window.doMerge = doMerge; window.doBurn = doBurn; window.openFinish = openFinish;
+window.buildOpen = buildOpen; window.buildSave = buildSave; window.buildClose = buildClose;
+window.start = start; window.menu = menu; window.menu2 = menu2;
+window.queue = queue; window.cancelQueue = cancelQueue;
+window.roomMenu = roomMenu; window.roomCreate = roomCreate;
+window.roomJoin = roomJoin; window.share = share;
+
+// Ссылка вида t.me/CrownCards_game?startapp=КОД сразу сажает за стол,
+// чтобы приглашённому не пришлось ничего вводить руками.
+// Справочник карт грузим сразу: без него в английском остались бы русские
+// имена карт прямо на столе.
+// ── урок «Правила игры» ──────────────────────────────────────────────────
+// Демонстрационная партия на настоящем столе: шаг за шагом подсвечиваем часть
+// экрана, показываем пояснение и озвучиваем его. Сервер не участвует: состояние
+// стола собирается здесь же, ходы не отправляются. Голос — файлы voice/<язык>/<n>.mp3
+// (Gemini TTS) для языков из VOICE_LANGS, остальным — голос браузера.
+const VOICE_LANGS = ['ru', 'en'];
+let TUT = null, tutAudio = null;
+let VOICE = true;
+try { VOICE = localStorage.getItem('cc_voice') !== '0'; } catch (e) {}
+
+function tutCard(name, power, extra) {
+  const m = (POOL && POOL.cards.find((x) => x.name === name)) || { kind: 'unit', line: 'ближний', power: power || 0, text: '' };
+  tutCard.n = (tutCard.n || 0) + 1;
+  return Object.assign({ uid: 'tut' + tutCard.n, name, kind: m.kind, line: m.line, tier: 0, text: m.text,
+    base: m.power, power: power == null ? m.power : power, icon: '' }, extra || {});
+}
+// Стол урока: вы — Crownville (место «a»), соперник — Орда Сурмага.
+function tutState(o) {
+  o = o || {};
+  const hand = (o.hand || ['Пехотинец', 'Лучник', 'Катапульта', 'Копейщик', 'Конница', 'Страж Короны',
+    'Метель', 'Ясное небо', 'Арбалетчик', 'Требушет']).map((n) => tutCard(n));
+  const brd = (b) => ({ 'ближний': (b && b.m) || [], 'дальний': (b && b.r) || [], 'осадная': (b && b.s) || [] });
+  const sum = (b) => LINES.reduce((a, l) => a + b[l].reduce((x, c) => x + c.power, 0), 0);
+  const you = brd(o.you), foe = brd(o.foe);
+  return { id: 'tut', seat: 'a', round: o.round || 1, wins: o.wins || { a: 0, b: 0 }, over: false, winner: null,
+    phase: o.phase || 'play', yourTurn: true, weather: o.weather || {}, pvp: false, log: o.log || [],
+    you: { side: 'crown', hand, board: you, total: sum(you), deck: 20, passed: false, leaderUsed: false,
+      leader: POOL.leaders.crown, mulliganLeft: 2, peek: null },
+    foe: { side: 'walkers', hand: o.foeHand == null ? 10 : o.foeHand, board: foe, total: sum(foe), deck: 20,
+      passed: !!o.foePassed, leaderUsed: false, leader: POOL.leaders.walkers } };
+}
+
+// Шаги: текст (ключ словаря), что подсветить, какой стол показать.
+const TUT_STEPS = [
+  { text: 'Турнир Короны — дуэль двух армий: Герои Crownville против Орды Сурмага. Побеждает тот, кто первым выиграет два раунда из трёх.',
+    at: '.bar', st: () => tutState() },
+  { text: 'Это ваша половина стола: три линии — ближний бой, дальний бой и осадная. Сверху — такие же линии соперника.',
+    at: '#youBoard', st: () => tutState() },
+  { text: 'Внизу ваша рука: в начале партии в ней 10 карт. На карте — её сила и линия, на которую её можно выложить.',
+    at: '#hand', st: () => tutState() },
+  { text: 'Перед первым раундом можно заменить до двух карт: нажмите на ненужные, и они вернутся в колоду, а взамен придут новые.',
+    at: '#btnMul', st: () => { const s = tutState({ phase: 'mulligan' }); mulSet = new Set([s.you.hand[6].uid, s.you.hand[7].uid]); return s; } },
+  { text: 'За ход вы выкладываете одну карту. Юнит или генерал встаёт на свою линию, и его сила прибавляется к вашему счёту.',
+    at: '#youBoard', fresh: true,
+    st: () => tutState({ hand: ['Лучник', 'Катапульта', 'Копейщик', 'Конница', 'Страж Короны', 'Метель', 'Ясное небо', 'Арбалетчик', 'Требушет'],
+      you: { m: [tutCard('Пехотинец')] } }) },
+  { text: 'Счёт — сумма силы всех ваших карт на столе. Когда оба игрока спасовали, раунд берёт тот, у кого счёт больше.',
+    at: '.tot.you', st: () => tutState({ hand: ['Катапульта', 'Конница', 'Страж Короны', 'Метель', 'Ясное небо', 'Арбалетчик', 'Требушет'],
+      you: { m: [tutCard('Пехотинец'), tutCard('Копейщик')], r: [tutCard('Лучник')] }, foe: { m: [tutCard('Скелет', 2)] }, foeHand: 9 }) },
+  { text: 'У многих карт есть способности. Скелеты Орды сильнее с каждым собратом на столе и в могиле, а генералы усиливают свою линию.',
+    at: '#foeBoard', st: () => tutState({ hand: ['Катапульта', 'Конница', 'Метель', 'Ясное небо', 'Арбалетчик', 'Требушет'],
+      you: { m: [tutCard('Пехотинец'), tutCard('Копейщик'), tutCard('Страж Короны')], r: [tutCard('Лучник')] },
+      foe: { m: [tutCard('Скелет', 6), tutCard('Скелет', 6), tutCard('Скелет', 6), tutCard('Король Могильника')] }, foeHand: 6 }) },
+  { text: 'Погода бьёт по обеим сторонам: Метель, Ледяной туман и Град делают силу всех карт своей линии равной 1. Ясное небо снимает погоду.',
+    at: '#youBoard .row', fresh: true, st: () => tutState({ hand: ['Катапульта', 'Конница', 'Ясное небо', 'Арбалетчик', 'Требушет'],
+      weather: { 'ближний': 'a' },
+      you: { m: [tutCard('Пехотинец', 1), tutCard('Копейщик', 1), tutCard('Страж Короны', 1)], r: [tutCard('Лучник')] },
+      foe: { m: [tutCard('Скелет', 1), tutCard('Скелет', 1), tutCard('Скелет', 1), tutCard('Король Могильника', 1)] }, foeHand: 6 }) },
+  { text: 'Главное правило — пас. Карты за матч почти не прибавляются: в новом раунде вы добираете всего две. Пасуйте, когда раунд уже ваш или его не спасти, и берегите карты для следующего.',
+    at: '#btnPass', st: () => tutState({ hand: ['Катапульта', 'Конница', 'Арбалетчик', 'Требушет'],
+      you: { m: [tutCard('Пехотинец'), tutCard('Копейщик')], r: [tutCard('Лучник')], s: [tutCard('Катапульта')] },
+      foe: { m: [tutCard('Скелет', 4), tutCard('Скелет', 4)] }, foeHand: 7, foePassed: true }) },
+  { text: 'Выигранный раунд зажигает огонёк у имени. После раунда стол очищается, погода уходит, а первым ходит проигравший раунд. Если раунды поровну, победителя решает общая сумма очков.',
+    at: '.bar', st: () => tutState({ round: 2, wins: { a: 1, b: 0 }, hand: ['Конница', 'Арбалетчик', 'Требушет', 'Горн сбора', 'Град'] }) },
+  { text: 'Раз за матч можно применить способность лидера: Король Crownville возвращает в строй павшего воина, а Сурмаг поднимает павшего врага Скелетом.',
+    at: '#btnLeader', st: () => tutState({ round: 2, wins: { a: 1, b: 0 }, hand: ['Конница', 'Арбалетчик', 'Требушет', 'Горн сбора', 'Град'] }) },
+  { text: 'Соберите колоду из карт своего сундука, открывайте паки, сливайте одинаковые карты в более сильные — и играйте с ботом или с живыми соперниками. Удачи на турнире!',
+    at: null, last: true, st: () => tutState({ round: 2, wins: { a: 1, b: 0 } }) },
+];
+
+function tutSay(i) {
+  try { if (tutAudio) { tutAudio.pause(); tutAudio = null; } } catch (e) {}
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  if (!VOICE) return;
+  if (VOICE_LANGS.includes(LANG)) {
+    tutAudio = new Audio('voice/' + LANG + '/' + (i + 1) + '.mp3?v=' + I18N_VER);
+    tutAudio.play().catch(() => {});
+    return;
+  }
+  try {
+    const u = new SpeechSynthesisUtterance(t(TUT_STEPS[i].text));
+    u.lang = LANG; u.rate = 0.95;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+// В опыте «рука у края» рука не внизу: у шага про руку меняем первое слово.
+function tutText(step) {
+  let s = t(step.text);
+  const from = t('Внизу ваша рука');
+  if (HAND && s.startsWith(from)) s = s.replace(from, t(HAND === 'left' ? 'Слева ваша рука' : 'Справа ваша рука'));
+  return s;
+}
+
+function tutShow(i) {
+  TUT = { i };
+  const step = TUT_STEPS[i];
+  mulSet = new Set(); sel = null;
+  S = step.st(); MID = 'tut';
+  hideVeil();
+  render();
+  // Свежевыложенные карты въезжают из руки — видно, что такое «выложить».
+  if (step.fresh) for (const el of document.querySelectorAll('#youBoard .c')) el.classList.add('tut-new');
+  let box = $('tut');
+  if (!box) { box = document.createElement('div'); box.id = 'tut'; document.body.appendChild(box); }
+  const el = step.at ? document.querySelector(step.at) : null;
+  // В горизонтали стол прокручивается: сначала подводим нужную часть в кадр, потом меряем.
+  if (el && el.closest('.table')) { $('table').scrollTop = 0; el.scrollIntoView({ block: 'center' }); }
+  const r = el ? el.getBoundingClientRect() : null;
+  const low = r && (r.top + r.height / 2) > innerHeight / 2;
+  box.innerHTML = '<div class="hole' + (r ? '' : ' none') + '"' + (r ? ' style="left:' + (r.left - 4) + 'px;top:' + (r.top - 4)
+    + 'px;width:' + (r.width + 8) + 'px;height:' + (r.height + 8) + 'px"' : '') + '></div>'
+    + '<div class="tbox emp ' + (low ? 'top' : 'bot') + '"><div class="tn">' + t('Правила игры') + ' · ' + (i + 1) + ' / ' + TUT_STEPS.length + '</div>'
+    + '<p>' + tutText(step) + '</p><div class="row2">'
+    + '<button class="snd" onclick="tutVoice()">' + t(VOICE ? 'Звук вкл.' : 'Звук выкл.') + '</button>'
+    + (i ? '<button onclick="tutGo(-1)">' + t('Назад') + '</button>' : '<button onclick="tutEnd()">' + t('Закрыть') + '</button>')
+    + (step.last ? '<button class="primary" onclick="tutEnd(true)">' + t('Сыграть с ботом') + '</button>'
+      + '<button onclick="tutEnd()">' + t('В меню') + '</button>'
+      : '<button class="primary" onclick="tutGo(1)">' + t('Дальше') + '</button>')
+    + '</div></div>';
+  tutSay(i);
+}
+
+function tutStart() { loadPool().then(() => { if (POOL) tutShow(0); }); }
+
+// ── «Правила игры»: видеоролик или интерактивный урок ───────────────────────
+// Ролик озвучен на русском и английском: русский — для ru/uk/be/kk, остальным английский.
+const VIDEO_LANG = /^(ru|uk)$/.test(LANG) ? 'ru' : 'en';   // be/kk уже сведены к LANG='ru' при старте
+function rulesMenu() {
+  veil('<h2>' + t('Правила игры') + '</h2>'
+    + '<div class="mgrid"><button class="primary" onclick="videoOpen()">🎬 ' + t('Видео-правила') + '</button>'
+    + '<button onclick="tutStart()">' + t('Интерактивный урок') + '</button></div>'
+    + '<p style="margin:8px 0 0"><button onclick="menu()">' + t('Назад') + '</button></p>');
+}
+function videoOpen() {
+  hideVeil();
+  let box = $('rvid');
+  if (!box) { box = document.createElement('div'); box.id = 'rvid'; document.body.appendChild(box); }
+  box.innerHTML = '<video id="rvidv" src="video/rules-' + VIDEO_LANG + '.mp4?v=3" poster="video/rules-' + VIDEO_LANG + '.jpg?v=2" controls autoplay playsinline preload="auto"></video>'
+    + '<button class="rvx" onclick="videoClose()">✕</button>';
+  const v = $('rvidv');
+  v.onended = () => videoClose();
+  const p = v.play(); if (p && p.catch) p.catch(() => {});
+}
+function videoClose() {
+  const box = $('rvid');
+  if (box) { const v = $('rvidv'); try { v.pause(); } catch (e) {} box.remove(); }
+  menu();
+}
+window.rulesMenu = rulesMenu; window.videoOpen = videoOpen; window.videoClose = videoClose;
+function tutGo(d) { if (TUT) tutShow(Math.max(0, Math.min(TUT_STEPS.length - 1, TUT.i + d))); }
+function tutVoice() {
+  VOICE = !VOICE;
+  try { localStorage.setItem('cc_voice', VOICE ? '1' : '0'); } catch (e) {}
+  if (TUT) tutShow(TUT.i);
+}
+function tutEnd(play) {
+  try { if (tutAudio) tutAudio.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  const box = $('tut'); if (box) box.remove();
+  TUT = null; mulSet = new Set();
+  if (play) { side = 'crown'; start(); } else menu();
+}
+window.tutStart = tutStart; window.tutGo = tutGo; window.tutVoice = tutVoice; window.tutEnd = tutEnd;
+
+// Первый экран ждёт словарь языка и справочник карт, иначе мелькнёт по-русски.
+const START = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
+// Меню зала со столами открывает окна лобби: /play/?menu=topup|wallet|profile|tasks|chest|season|deck|rules (menu=1 — просто меню Турнира).
+const MENU_OPEN = { topup: () => topupMenu(), wallet: () => walletMenu(), profile: () => profileOpen(), tasks: () => tasksOpen(),
+  chest: () => collOpen(), season: () => seasonOpen(), deck: () => buildOpen(), rules: () => videoOpen(),
+  crown: () => { side = 'crown'; menu2(); }, walkers: () => { side = 'walkers'; menu2(); },
+  sat: () => api('/api/queue/check', null, true).then((j) => { if (j && j.id) enter(j); else location.replace('/play/stage-v4n8/hall/?sat=1' + location.hash); }) };   // субботний турнир: своя партия или экран турнира в зале   // стол Турнира в зале: за кого играть
+Promise.all([DICT_READY, loadPool()]).then(() => {
+  document.title = t('Турнир Короны');
+  localize(document.body);
+  if (START && /^r\d+$/i.test(START)) {
+    // Пришли по приглашению: засчитываем и сразу открываем меню.
+    api('/api/refs/attach', { code: START }).then((r) => {
+      if (r && r.ok) toast(t('Приглашение засчитано'));
+      setTimeout(() => location.replace('/play/stage-v4n8/hall/' + location.hash), r && r.ok ? 1200 : 0);   // дальше — в зал со столами
+    });
+  } else if (/^tv[A-Z0-9]{5}$/i.test(START)) {
+    // Ссылка на стол в Таверне (шахматы, шашки, дурак): сразу сажаем за него.
+    location.replace('/play/stage-v4n8/tavern/?room=' + START.slice(2).toUpperCase());
+  } else if (/^HANDL?$/i.test(START)) {
+    // Опыт «рука у края»: HAND — правый край, HANDL — левый. Выбор запоминается.
+    setHand(/^HANDL$/i.test(START) ? 'left' : 'right');
+  } else if (START && /^[A-Z0-9]{4}$/i.test(START)) {
+    roomJoin(START.toUpperCase());
+  } else if (MENU_OPEN[new URLSearchParams(location.search).get('menu')]) (function go() { if (busy) return setTimeout(go, 150); MENU_OPEN[new URLSearchParams(location.search).get('menu')](); })();   // окно сразу, без старого меню; ждём, пока игра закончит свои запросы   // пункт меню из зала со столами
+  else menu();
+});
+</script>
+<script src="consent18.js?v=20261204" charset="utf-8" defer></script>
+<style id="tavern-table-style">
+/* Дуэль «за столом таверны»: только оформление, разметка и правила не меняются */
+body{background:#0d0804 url(ui/tavern-hall.jpg) center top/auto 100% fixed !important}
+#app{background:rgba(12,7,3,.45)}
+.bar{background:linear-gradient(180deg,rgba(38,23,11,.94),rgba(24,14,7,.9)) !important;border-color:#7a5c2e !important}
+/* столешница под рядами */
+.table{
+  background:linear-gradient(rgba(20,10,3,.12),rgba(20,10,3,.12)),url(ui/tavern-wood.jpg) center/cover !important;
+  margin:4px 6px;padding:8px 8px 6px !important;border:3px solid #6b4a22;border-radius:26px;
+  box-shadow:inset 0 0 0 2px rgba(232,196,116,.45),inset 0 0 38px rgba(0,0,0,.75),0 8px 22px rgba(0,0,0,.7)}
+/* ряды: полосы из тёмного дерева с бронзовой кромкой, сквозь них видно доску */
+.row{background:linear-gradient(180deg,rgba(26,15,6,.52),rgba(14,8,3,.62)) !important;border:1px solid rgba(214,176,100,.55) !important;
+  border-radius:10px !important;box-shadow:inset 0 2px 10px rgba(0,0,0,.55),0 1px 0 rgba(255,225,160,.14)}
+.row.drop{border-color:#f1c75a !important;background:rgba(90,66,20,.55) !important}
+.row.wx{border:2px solid #8fc4ee !important}
+.row .lbl{color:#e8c474 !important;text-shadow:0 1px 3px #000}
+.hand{background:linear-gradient(180deg,rgba(40,24,11,.96),rgba(20,11,5,.98)) !important;border-top:3px solid #7a5c2e !important}
+.row.wx{background:linear-gradient(180deg,rgba(28,34,48,.7),rgba(14,18,26,.8)) !important}
+</style>
+
+<style id="tbl-style">
+/* ===== Дуэль на деревянном столе (телефон лёжа), 07.12: только вид, правила и разметка те же ===== */
+html.tbl body{background:#0d0804 url(stage-v4n8/ui/table-wood.webp) 50% 78%/cover no-repeat fixed !important}
+html.tbl #app{max-width:none;height:100%;background:radial-gradient(ellipse 85% 80% at 50% 62%,transparent 55%,rgba(0,0,0,.55)) !important;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;position:relative}
+/* шапка: узкая полоса по центру сверху — по краям кнопки Telegram */
+html.tbl .bar{justify-self:center;margin-top:calc(var(--tgtop,0px) * 0 + 6px);width:min(56vw,520px);padding:3px 10px;gap:8px;border-radius:14px;
+  background:rgba(14,9,5,.78) !important;border:1px solid rgba(201,162,74,.45) !important;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+html.tbl .bar .who{font-size:13px}
+/* поле: без рамки, ряды лежат на столе в перспективе */
+html.tbl .table{background:none !important;border:0 !important;box-shadow:none !important;margin:0 auto !important;padding:0 !important;
+  width:min(72vw,860px);overflow:visible;display:flex;flex-direction:column;justify-content:center;
+  transform:perspective(110vh) rotateX(24deg);transform-origin:50% 100%}
+html.tbl .side{gap:3px}
+html.tbl .row{min-height:12px;padding:2px 6px !important;background:rgba(10,6,3,.18) !important;border:1px solid rgba(214,176,100,.22) !important;
+  border-radius:8px !important;box-shadow:none !important;transition:min-height .25s}
+html.tbl .row:has(.c){min-height:calc(11vh + 6px)}
+html.tbl .row.drop{min-height:calc(11vh + 6px);border-color:#f1c75a !important;background:rgba(90,66,20,.35) !important;box-shadow:0 0 14px rgba(241,199,90,.45) !important}
+html.tbl .row .lbl{writing-mode:horizontal-tb;transform:none;position:absolute;left:-58px;top:50%;translate:0 -50%;width:52px;text-align:right;font-size:9px;opacity:.75}
+html.tbl .row .cards{justify-content:center;gap:5px;overflow:visible}
+html.tbl .c{flex:0 0 calc(11vh * .72);height:11vh;padding:2px;border-radius:5px;border:1px solid #c9a24a !important;box-shadow:0 3px 6px rgba(0,0,0,.6)}
+html.tbl .c .nm{display:none}
+html.tbl .c .pw{font-size:13px;text-shadow:0 1px 3px #000,0 0 6px #000}
+html.tbl #foeBoard .row:has(.c){min-height:calc(9.5vh + 6px)}
+html.tbl #foeBoard .c{flex-basis:calc(9.5vh * .72);height:9.5vh;border-color:#8e6bd6 !important}
+/* светящаяся черта между сторонами — золото к фиолетовому, как на превью */
+html.tbl .hint{position:relative;text-align:center;font-size:11px;min-height:18px;padding:2px 0;color:#f1e6cc;text-shadow:0 1px 3px #000;background:none}
+html.tbl .hint::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;z-index:-1;
+  background:linear-gradient(90deg,transparent,#f0c75e 15%,#f0c75e 45%,#9b6bff 55%,#9b6bff 85%,transparent);box-shadow:0 0 10px #f0c75e,0 0 14px #9b6bff}
+/* счёт сторон — фишки по бокам стола */
+html.tbl .tot{position:absolute;right:-118px;width:104px;flex-direction:column;align-items:center;gap:0;padding:4px 6px;border-radius:12px;
+  background:rgba(14,9,5,.8);border:1px solid rgba(201,162,74,.5);transform:none}
+html.tbl .tot.foe{top:0;border-color:rgba(155,107,255,.6)}
+html.tbl .tot.you{bottom:0}
+html.tbl .tot b{font-size:22px}
+html.tbl .tot .nm{font-size:10px;text-align:center}
+html.tbl .log{display:none}
+html.tbl,html.tbl body{overflow:hidden !important}
+html.tbl #app{overflow:hidden}
+html.tbl .tot{right:-112px}
+/* рука: веер крупных карт снизу, наполовину за краем стола; кнопки — справа */
+html.tbl .hand{background:none !important;border:0 !important;padding:0 !important;position:relative;height:21vh}
+html.tbl .hcards{position:absolute;left:50%;bottom:calc(-8vh);translate:-50% 0;overflow:visible;gap:0;padding:0;justify-content:center}
+html.tbl .h{flex:0 0 calc(27vh * .72);height:27vh;margin:0 calc(27vh * -.1);border-radius:8px;border:2px solid #c9a24a;box-shadow:0 6px 16px rgba(0,0,0,.75);
+  transition:transform .18s,translate .18s}
+html.tbl .h:nth-child(odd){rotate:-3deg} html.tbl .h:nth-child(even){rotate:3deg}
+html.tbl .h:hover,html.tbl .h.sel,html.tbl .h.lift{translate:0 -9vh;z-index:3}
+html.tbl .h .nm{font-size:10px}
+html.tbl .acts{position:fixed;right:calc(8px + env(safe-area-inset-right));bottom:8px;flex-direction:column;gap:5px;margin:0;width:min(22vw,180px);z-index:4}
+html.tbl .acts button{padding:5px 8px;font-size:13px;min-height:32px}
+
+/* ряды растягиваются по свободной высоте стола: заполненные — крупно, пустые — тонкой полосой */
+html.tbl .table{height:100%;justify-content:center}
+html.tbl .side{flex:1 1 0;min-height:0;justify-content:flex-end}
+html.tbl #foeBoard{justify-content:flex-start}
+html.tbl .row{flex:0 0 10px}
+html.tbl .row:has(.c),html.tbl .row.drop{flex:1 1 0;max-height:19vh;min-height:8vh}
+html.tbl .c,html.tbl #foeBoard .c{height:100% !important;flex:0 0 auto !important;aspect-ratio:.72;width:auto}
+html.tbl .c .pw{font-size:clamp(11px,3.4vh,16px)}
+/* лидеры стоят по бокам стола на деревянных подставках, как на превью */
+.lead{display:none}
+html.tbl .lead{display:block;position:fixed;z-index:1;bottom:30vh;width:12vh;aspect-ratio:.72;border-radius:7px;border:2px solid #c9a24a;
+  background:#1a120a center/cover no-repeat;box-shadow:0 10px 18px rgba(0,0,0,.7);pointer-events:none}
+html.tbl .lead::after{content:"";position:absolute;left:-8%;right:-8%;bottom:-9px;height:10px;border-radius:3px;background:linear-gradient(#8a5a2b,#4a2e14);box-shadow:0 3px 6px #000}
+html.tbl .lead.you{left:calc(6vw + env(safe-area-inset-left));rotate:-4deg}
+html.tbl .lead.foe{right:calc(5vw + env(safe-area-inset-right));bottom:46vh;width:10vh;border-color:#8e6bd6;rotate:3deg}
+html.tbl #youBoard{flex-grow:1.6}
+html.tbl .table{transform:perspective(120vh) rotateX(18deg)}
+html.tbl .row:has(.c),html.tbl .row.drop{max-height:22vh}
+html.tbl .lead.you{width:15vh;bottom:28vh}
+html.tbl .lead.foe{width:12vh}
+html.tbl .table{transform:perspective(140vh) rotateX(12deg)}
+html.tbl .hand{height:15vh}
+html.tbl .hcards{bottom:-12vh}
+html.tbl .side{gap:2px}
+html.tbl .hint{min-height:12px;font-size:10px}
+html.tbl .tot.you{right:auto;left:-122px;top:auto;bottom:-6px}
+
+/* перетаскивание карты из руки на стол */
+.h{touch-action:pan-x}
+html.tbl .h,html.tbl .hcards{touch-action:none}   /* телефон лёжа: рука не листается — жест целиком для перетаскивания на стол */
+.h.ghost{box-shadow:0 14px 28px rgba(0,0,0,.7),0 0 0 2px #f0c75e !important}
+#youBoard .row.hover{border-color:#f1c75a !important;box-shadow:0 0 16px rgba(241,199,90,.6) !important;background:rgba(90,66,20,.35) !important}
+</style>
+</body>
+</html>

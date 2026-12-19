@@ -1,0 +1,38 @@
+/* Субботний турнир: плашка на столе Турнира и экран турнира (sat.js) */
+.satPlaque{position:fixed;left:50%;top:calc(var(--tgtop,0px) + 58px);transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:8px 18px;border-radius:14px;border:1px solid rgba(232,192,106,.65);background:linear-gradient(180deg,rgba(60,38,14,.92),rgba(28,17,7,.92));
+  color:#f4dfa8;font:600 14px/1.2 system-ui,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,230,160,.25);cursor:pointer;max-width:92vw}
+.satPlaque i{font-style:normal;font-weight:400;font-size:12px;color:#d9c08a}
+.satPlaque.hot{animation:satPulse 1.4s ease-in-out infinite}
+@keyframes satPulse{50%{box-shadow:0 0 0 4px rgba(232,192,106,.35),0 6px 22px rgba(0,0,0,.55)}}
+.satPlaque[hidden],.satScr[hidden]{display:none}
+.satScr{position:fixed;inset:0;z-index:60;overflow-y:auto;-webkit-overflow-scrolling:touch;background:radial-gradient(ellipse at top,#2a1a0b,#0d0906 70%);
+  color:#f1e6cf;font:14px/1.4 system-ui,sans-serif;padding:calc(var(--tgtop,0px) + 10px) 14px 40px}
+.satTop{display:flex;align-items:center;justify-content:space-between;max-width:720px;margin:0 auto}
+.satTop h2{margin:6px 0;font-size:20px;color:#f4d68a}
+.satX{background:none;border:1px solid rgba(232,192,106,.5);color:#f4d68a;border-radius:50%;width:36px;height:36px;font-size:16px}
+.satWhen{max-width:720px;margin:2px auto 10px;color:#d9c08a}
+.satTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:720px;margin:0 auto 10px}
+.satTabs button{border:1px solid rgba(232,192,106,.35);background:rgba(255,255,255,.04);color:#f1e6cf;border-radius:12px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.satTabs button b{font-size:15px;color:#f4d68a}.satTabs button i{font-style:normal;font-size:11px;opacity:.8}
+.satTabs button.on{background:rgba(232,192,106,.18);border-color:#e8c06a}
+.satTabs button.mine b::after{content:" ✓"}
+.satBox{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.satBox .btn{padding:11px 16px;border-radius:12px;border:1px solid #e8c06a;background:linear-gradient(180deg,#e8c06a,#b98a32);color:#2a1806;font-weight:700;font-size:15px}
+.satBox .btn.plain{background:none;color:#f4d68a;font-weight:500}
+.satBox .btn:disabled{opacity:.45}
+.satBig{font-size:17px!important}
+.satNote{margin:0;color:#d9c08a}
+.satIn{margin:0;font-weight:700;color:#f4d68a}.satOk{margin:0;color:#8fd88f;font-weight:700}
+.sat18{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid rgba(255,120,90,.5);border-radius:12px;background:rgba(120,30,10,.18);font-size:13px}
+.sat18 input{width:22px;height:22px;flex:none;margin:0;accent-color:#e8c06a}
+.satGame{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:rgba(232,192,106,.12);border:1px solid #e8c06a}
+.satGame i{font-style:normal;color:#d9c08a}
+.satSec{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(232,192,106,.18)}
+.satSec h3{margin:0 0 6px;font-size:14px;color:#f4d68a}
+.satRow{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.satRow:last-child{border-bottom:0}.satRow em{font-style:normal;color:#d9c08a;white-space:nowrap}
+.satRow.me span{color:#f4d68a;font-weight:700}
+.satRules p{margin:0 0 5px;font-size:13px;opacity:.9}
+.satToast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#3a2410;border:1px solid #e8c06a;color:#f4dfa8;padding:10px 16px;border-radius:12px;z-index:70}
+[dir=rtl] .satRow,html[lang=ar] .satRow{flex-direction:row-reverse}

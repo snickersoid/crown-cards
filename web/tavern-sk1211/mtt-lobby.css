@@ -1,0 +1,62 @@
+/* Лобби мультистолового турнира (09.12.2026). Отдельный файл, в стиле стола покера (тёмная тема, золотой акцент). */
+.mtt{--bg:#0f1317;--card:#171e24;--line:#2c3944;--ink:#e8edf0;--mut:#8b98a3;--acc:#e0b24a;--red:#d63b3b;--ok:#35b27a;--blue:#4a9be0;
+  min-height:100vh;background:var(--bg);color:var(--ink);font:14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(10px + env(safe-area-inset-top)) 12px 40px;max-width:760px;margin:0 auto;box-sizing:border-box}
+html,body{margin:0;background:#0f1317}
+.mtt button{font:inherit;color:inherit;cursor:pointer}
+.mtHead{display:flex;align-items:center;gap:10px;margin:4px 0 10px}
+.mtBack{background:#1b232a;border:1px solid var(--line);border-radius:10px;width:38px;height:38px;font-size:18px}
+.mtTitle{display:flex;flex-direction:column}.mtTitle b{font-size:19px;color:var(--acc)}.mtTitle span{font-size:12.5px;color:var(--mut)}
+.mtBanner{border-radius:12px;padding:10px 12px;margin:0 0 10px;border:1px solid var(--line);background:var(--card);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mtBanner b{font-size:15px}.mtBanner.warn{border-color:var(--red);background:#2a1517}.mtBanner.info{border-color:var(--blue);background:#12212e}.mtBanner.good{border-color:var(--ok);background:#122a21}.mtBanner.gold{border-color:var(--acc);background:#2a2412}
+.mtBanner .grow{flex:1;min-width:140px}
+.mtStats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.mtStat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 8px;text-align:center}
+.mtStat b{display:block;font-size:17px}.mtStat span{font-size:11px;color:var(--mut)}
+.mtStat.hot b{color:var(--acc)}
+.mtActs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.mtBtn{background:#1b232a;border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-weight:600}
+.mtBtn.pri{background:linear-gradient(180deg,#e8c06a,#b98a32);border-color:#e8c06a;color:#2a1806}
+.mtBtn.ok{background:#17372b;border-color:var(--ok)}
+.mtBtn:disabled{opacity:.45}
+.mtTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.mtTabs button{background:#1b232a;border:1px solid var(--line);border-radius:10px;padding:9px 2px;font-weight:600;color:var(--mut)}
+.mtTabs button.on{background:#2a2412;border-color:var(--acc);color:var(--acc)}
+.mtBody{display:flex;flex-direction:column;gap:10px}
+.mtTbl{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.mtTbl.mine{border-color:var(--acc)}
+.mtTblHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.mtTblHead b{font-size:15px}.mtTblHead .sp{flex:1}
+.mtTblHead .tag{font-size:11.5px;color:var(--mut);background:#0f1317;border-radius:8px;padding:2px 7px}
+.mtTblHead .tag.live{color:var(--ok)}
+.mtSeats{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}
+.mtSeat{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed #22303a;font-size:13px}
+.mtSeat span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtSeat em{font-style:normal;color:var(--acc);font-variant-numeric:tabular-nums}
+.mtSeat.me{color:var(--acc);font-weight:700}.mtSeat.zero em{color:var(--red)}
+.mtSeat i{font-style:normal;font-size:10.5px;color:var(--mut);margin-left:4px}
+.mtRow{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-bottom:1px solid #1f2a33;font-variant-numeric:tabular-nums}
+.mtRow.me{background:#2a2412;color:var(--acc);font-weight:700;border-radius:8px}
+.mtRow .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mtRow .r{color:var(--mut);white-space:nowrap}
+.mtRow .r b{color:var(--ink)}
+.mtSec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 4px}
+.mtSec h3{margin:6px 10px;font-size:13px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.mtNote{color:var(--mut);font-size:12.5px;padding:4px 10px}
+.mtLv.cur{background:#2a2412;border-radius:8px}.mtLv.late{color:var(--blue)}
+.mtToast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:90;background:#2a2412;border:1px solid var(--acc);color:#fff3cf;padding:10px 16px;border-radius:12px;font-weight:600;box-shadow:0 8px 24px #000a;max-width:90vw;text-align:center}
+.mtToast[hidden],.mtWatch[hidden],.mtBanner[hidden]{display:none}
+/* наблюдатель */
+.mtWatch{position:fixed;inset:0;z-index:80;background:#0f1317;display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;color:var(--ink);font:14px system-ui,sans-serif}
+.mtWTop{display:flex;align-items:center;gap:10px;margin-bottom:6px}.mtWTop b{color:var(--acc);font-size:16px}.mtWTop span{flex:1;font-size:12px;color:var(--mut)}
+.mtWTop button{background:#1b232a;border:1px solid var(--line);color:var(--ink);border-radius:50%;width:36px;height:36px}
+.mtFelt{position:relative;flex:1;min-height:300px;max-height:560px;container-type:size;margin:0 auto;width:100%;max-width:560px}
+.mtFelt:before{content:"";position:absolute;left:3%;right:3%;top:12%;bottom:12%;border-radius:50%/42%;background:radial-gradient(ellipse at 50% 42%,#1f3d37,#142a26 78%);border:5px solid #0b1210;box-shadow:0 0 0 2px #1d2a28,inset 0 0 40px #0008}
+.mtMid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px}
+.mtBoard{display:flex;gap:4px}
+.mtPot{background:#0008;border-radius:16px;padding:2px 12px;font-weight:700}
+.mtCard{width:30px;height:42px;border-radius:5px;background:#f6f5f1;color:#17191c;font:700 14px Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 2px 4px #0009;line-height:1}
+.mtCard.r{color:#c0392b}.mtCard.back{background:repeating-linear-gradient(45deg,#2b4f8a,#2b4f8a 4px,#223f70 4px 8px);color:transparent}.mtCard.sm{width:22px;height:30px;font-size:11px}
+.mtP{position:absolute;transform:translate(-50%,-50%);min-width:78px;text-align:center;background:#171e24ee;border:1px solid var(--line);border-radius:10px;padding:3px 6px;font-size:11.5px}
+.mtP b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:92px}.mtP em{font-style:normal;color:var(--acc)}
+.mtP.fold{opacity:.45}.mtP.act{border-color:var(--ok);box-shadow:0 0 8px var(--ok)}.mtP .cards{display:flex;gap:2px;justify-content:center;margin-top:2px}
+.mtP .bet{color:#cfd8de;font-size:11px}.mtP .btn{display:inline-block;background:var(--acc);color:#222;border-radius:50%;width:14px;height:14px;font-size:9px;line-height:14px;margin-left:3px}
+.mtWLog{font-size:12px;color:var(--mut);min-height:48px;padding:6px 8px}

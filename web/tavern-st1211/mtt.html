@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Лобби турнира — Crown Cards</title>
+<link rel="stylesheet" href="mtt-lobby.css?v=1">
+</head>
+<body>
+<div id="mtt" class="mtt">
+  <header class="mtHead">
+    <button id="mtBack" class="mtBack" title="Назад">←</button>
+    <div class="mtTitle"><b id="mtName">Лобби турнира</b><span id="mtSub">загрузка…</span></div>
+  </header>
+  <section id="mtBanner" class="mtBanner" hidden></section>
+  <section id="mtStats" class="mtStats"></section>
+  <section id="mtActs" class="mtActs"></section>
+  <nav class="mtTabs" id="mtTabs">
+    <button data-t="tables" class="on">Столы</button><button data-t="players">Игроки</button><button data-t="prizes">Призы</button><button data-t="blinds">Блайнды</button>
+  </nav>
+  <main id="mtBody" class="mtBody"></main>
+</div>
+<div id="mtWatch" class="mtWatch" hidden>
+  <div class="mtWTop"><b id="mtWName"></b><span id="mtWInfo"></span><button id="mtWClose">✕</button></div>
+  <div class="mtFelt" id="mtFelt"></div>
+  <div class="mtWLog" id="mtWLog"></div>
+</div>
+<div id="mtToast" class="mtToast" hidden></div>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="mtt-lobby.js?v=1"></script>
+</body>
+</html>
