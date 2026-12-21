@@ -36,3 +36,21 @@
 .satRules p{margin:0 0 5px;font-size:13px;opacity:.9}
 .satToast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#3a2410;border:1px solid #e8c06a;color:#f4dfa8;padding:10px 16px;border-radius:12px;z-index:70}
 [dir=rtl] .satRow,html[lang=ar] .satRow{flex-direction:row-reverse}
+/* 20.12 срочная правка: карточка турнира — крупно дата, гарантия, вход, сколько записано */
+.satHero{max-width:720px;margin:6px auto 12px;padding:16px 14px;border-radius:16px;text-align:center;background:linear-gradient(180deg,rgba(232,192,106,.2),rgba(232,192,106,.07));border:1px solid #e8c06a}
+.satHeroDate{font-size:22px;font-weight:800;color:#f4d68a;line-height:1.15}
+.satHeroIn{margin-top:2px;color:#d9c08a;font-size:14px}
+.satHeroRow{margin-top:10px;font-size:16px;font-weight:700;color:#f1e6cf}
+.satHeroN{margin-top:8px;font-size:20px;font-weight:800;color:#8fd88f}
+.satHeroSub{margin-top:2px;font-size:12px;color:#d9c08a}
+.satLink{font-size:13px!important;text-decoration:underline;opacity:.85}
+.satGame[hidden]{display:none}
+
+/* 20.12 ui: аккуратная карточка и таблица мест */
+.satHeroDate{white-space:nowrap;font-size:clamp(17px,5.6vw,22px)}
+.satHeroRow{font-size:clamp(15px,4.4vw,17px)}
+.satHeroFee{margin-top:2px;font-size:14px;color:#d9c08a}
+.satTRow{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}.satTRow:last-child{border-bottom:0}
+.satTRow b{display:block;font-weight:600;white-space:nowrap}
+.satTRow small{display:block;font-size:11px;color:#d9c08a;opacity:.85;margin-top:1px}
+@media(max-width:600px){.satHero{margin-top:38px}}

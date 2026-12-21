@@ -675,7 +675,7 @@ app.post('/api/crownpay/quote', async (req, res) => {
   const u = meOr401(req, res);
   if (!u) return;
   const b = req.body || {};
-  const r = await crownpay.quote(u.id, b.crown, b.pay, b.wallet);
+  const r = await crownpay.quote(u.id, b.crown, b.pay, b.wallet, b.purpose);
   if (r.error) return res.status(400).json(r);
   res.json(r);
 });

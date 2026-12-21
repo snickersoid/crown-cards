@@ -51,7 +51,7 @@ export async function crownPrice(priceGram) {
 }
 
 // Счёт на пополнение. crown — сколько CROWN зачислить; pay — чем платит игрок.
-export async function quote(uid, crown, pay, wallet) {
+export async function quote(uid, crown, pay, wallet, purpose) {
   if (!ready()) return { error: 'Пополнение ещё не настроено' };
   if (!/^\d{5,}$/.test(String(uid))) return { error: 'Пополнять можно, только зайдя через Телеграм' };
   crown = Math.round(Number(crown) || 0);
@@ -66,7 +66,7 @@ export async function quote(uid, crown, pay, wallet) {
     const res = await fetch(HUB + '/api/crownpay/quote', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CrownPay-Key': KEY },
       body: JSON.stringify({ game: 'cc', uid: String(uid), gram, pay, wallet: String(wallet || ''), kind: 'topup', id: 'crown',
-        title: 'Crown Cards: пополнение ' + crown + ' CROWN', callback: CALLBACK }),
+        title: purpose === 'sat' ? 'Crown Cards: ' + crown + ' CROWN для покерного турнира 23.12' : 'Crown Cards: пополнение ' + crown + ' CROWN', callback: CALLBACK }),
       signal: AbortSignal.timeout(15000),
     });
     q = await res.json();
