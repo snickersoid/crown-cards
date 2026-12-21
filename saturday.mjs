@@ -19,7 +19,7 @@ import * as store from './store.mjs';
 import * as notify from './notify.mjs';
 import * as mtt from './mtt.mjs';   // мультистоловые турниры (09.12): балансировка, поздняя регистрация, ребаи, аддон
 
-export const FEES = [50];
+export const FEES = [200];   // 20.12.2026 слово владельца: вход 200 CROWN (50 CROWN ≈ 5 центов); ребай = бай-ин, аддон = бай-ин
 export const RAKE_PCT = 0;   // комиссии нет: весь сбор идёт в призовой фонд
 export const GTD = 10000;
 export const SPLIT = [50, 30, 20];   // устарело: призы считает mtt.splitFund по таблице
@@ -30,7 +30,7 @@ export const LEVEL_MS = 12 * MIN;
 // малый блайнд по уровням (большой = ×2, анте нет); старт 10 000 фишек = 100 больших блайндов; 12 минут на уровень, 5 уровней = час ребаев
 export const LEVELS = [50, 75, 100, 150, 200, 300, 400, 500, 600, 800, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 12500, 15000, 20000, 25000, 30000, 40000, 50000];
 // настройки реального турнира
-export const REAL_CFG = { fee: 50, rakePct: 0, gtd: GTD, startChips: START_CHIPS, levelMs: LEVEL_MS, levels: LEVELS, seats: 8, lateMs: 60 * MIN,
+export const REAL_CFG = { fee: 200, rakePct: 0, gtd: GTD, startChips: START_CHIPS, levelMs: LEVEL_MS, levels: LEVELS, seats: 8, lateMs: 60 * MIN,
   rebuy: { enabled: true, mode: 'double', limit: 999, costMult: 1, offerMs: 30 * 1000 }, addon: { enabled: true, chipsMult: 1.5, costMult: 1, breakMs: 5 * MIN } };
 // закрытый тест с реальными CROWN (возврат после теста): те же правила, время сжато, гарантия условная
 export const RT_CFG = { fee: 50, rakePct: 0, gtd: 500, startChips: START_CHIPS, levelMs: 5 * MIN, levels: LEVELS, seats: 8, lateMs: 20 * MIN,
@@ -71,20 +71,17 @@ export function cfg() {
   try { c = JSON.parse(fs.readFileSync(H.cfgFile || CFG_FILE, 'utf8')); } catch (e) {}
   return { gtd: Number.isFinite(c.gtd) && c.gtd >= 0 ? c.gtd : GTD,
     minPlayers: Number.isInteger(c.minPlayers) && c.minPlayers >= 2 ? c.minPlayers : MIN_PLAYERS,
-    announce: c.announce === true, cancel: c.cancel === true };
+    announce: c.announce === true, cancel: c.cancel === true, remind60: c.remind60 === true, checkinNotice: c.checkinNotice !== false };
 }
 
 // ── время по Москве ─────────────────────────────────────────────────────────
 // разовые переносы (слово владельца 12.12): воскресенье 13.12 19:00 МСК вместо несостоявшейся субботы 12.12
-export const ONEOFF = [Date.parse('2026-12-13T19:00:00+03:00')];
+export const ONEOFF = [Date.parse('2026-12-23T20:00:00+03:00')];   // 20.12.2026 слово владельца: среда 23.12 20:00 МСК; еженедельной субботы больше нет, новые даты — только по слову владельца
+const NONE = Date.parse('2099-01-01T00:00:00+03:00');   // «события нет»: запись закрыта
+export const scheduled = (ev) => ONEOFF.includes(ev.start);
 export function nextStart(t) {
   const one = ONEOFF.find((x) => x > t);
-  if (one) return one;
-  const m = new Date(t + MSK);
-  const d = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate(), 19, 0, 0) - MSK);
-  let s = d.getTime() + ((6 - m.getUTCDay() + 7) % 7) * 24 * 60 * MIN;
-  if (s <= t) s += 7 * 24 * 60 * MIN;
-  return s;
+  return one || NONE;
 }
 const evId = (start) => new Date(start + MSK).toISOString().slice(0, 10);
 export const times = (s) => ({ start: s, checkFrom: s - 30 * MIN, checkTo: s - 5 * MIN, r60: s - 60 * MIN,
@@ -98,6 +95,11 @@ function newEvent(t) {
 }
 function cur() {
   const st = S();
+  if (st.cur && st.cur.phase === "reg" && !FEES.every((f) => st.cur.tiers[f]) && !Object.values(st.cur.tiers).some((tr) => Object.values(tr.players || {}).some((p) => p.paid))) {   // сменился взнос (20.12: 50 -> 200): предзаписи (без списаний) переносим в новый уровень
+    const old = Object.values(st.cur.tiers).flatMap((tr) => Object.entries(tr.players || {})), ne = newEvent(now()), nt = ne.tiers[FEES[0]];
+    for (const [k, pl] of old) { nt.players[k] = pl; nt.order.push(k); }
+    st.cur = ne; st.sent = {}; store.touch();
+  }
   // дата сменилась (перенос), а записавшихся нет — пересоздаём событие; с записавшимися не трогаем
   if (st.cur && st.cur.phase === 'reg' && st.cur.start !== nextStart(now()) && !FEES.some((f) => Object.keys(st.cur.tiers[f].players).length)) { st.cur = null; st.sent = {}; }
   if (!st.cur) { st.cur = newEvent(now()); store.touch(); }
@@ -119,7 +121,7 @@ function phaseNow(ev) {
   return 'locked';
 }
 
-export function join(uid, name, fee, adult) {
+export function join(uid, name, fee, adult, pay) {
   uid = String(uid);
   if (!tgId(uid)) return { error: 'need_tg' };
   if (!allowed(uid)) return { error: 'closed' };
@@ -127,18 +129,33 @@ export function join(uid, name, fee, adult) {
   fee = Number(fee);
   if (!FEES.includes(fee)) return { error: 'bad_fee' };
   const ev = cur(), ph = phaseNow(ev);
-  if ((ph !== 'reg' && ph !== 'checkin') || cfg().cancel) return { error: 'closed' };
-  if (tierOf(ev, uid)) return { error: 'already' };
-  if (free(uid) < fee) return { error: 'no_money', need: fee, have: free(uid) };
+  if ((ph !== 'reg' && ph !== 'checkin') || cfg().cancel || !scheduled(ev)) return { error: 'closed' };
+  const ex = tierOf(ev, uid);
+  if (ex) {   // 20.12 (срочная правка): уже записанный бесплатно может оплатить взнос сразу, не дожидаясь «Я здесь»
+    const q = ex.players[uid];
+    if (pay === true && q && q.pre && !q.paid && ex.fee === fee) {
+      if (free(uid) < fee) return { error: 'no_money', need: fee, have: free(uid) };
+      const p0 = store.player(uid); p0.crown = r2((p0.crown || 0) - fee);
+      q.paid = fee; q.pre = undefined; q.here = true;
+      save();
+      log({ op: 'charge-join', ev: ev.id, fee, uid, note: 'Предзаписанный игрок оплатил взнос ' + fee + ' CROWN сразу: взнос ушёл с баланса в эскроу турнира, участие подтверждено' });
+      return { ok: true };
+    }
+    return { error: 'already' };
+  }
+  // 20.12: запись с оплатой (pay) списывает взнос сразу и подтверждает участие; без оплаты — предзапись, взнос спишется при «Я здесь» (с start-30 мин до start-5 мин)
+  const pre = ph === 'reg' && pay !== true;
+  if (!pre && free(uid) < fee) return { error: 'no_money', need: fee, have: free(uid) };
   const tr = ev.tiers[fee], p = store.player(uid);
   const w = p.wallet;
   if (w && Object.keys(tr.players).some((k) => store.player(k).wallet === w)) return { error: 'same_wallet' };
-  p.crown = r2((p.crown || 0) - fee);
+  if (!pre) p.crown = r2((p.crown || 0) - fee);
   p.sat18 = p.sat18 || new Date(now()).toISOString();
-  tr.players[uid] = { name: String(name || p.name || 'Игрок').slice(0, 32), paid: fee, at: now(), here: ph === 'checkin' };
+  tr.players[uid] = { name: String(name || p.name || 'Игрок').slice(0, 32), paid: pre ? 0 : fee, pre: pre || undefined, at: now(), here: !pre };
   tr.order.push(uid);
   save();
-  log({ op: 'join', ev: ev.id, fee, uid, here: ph === 'checkin' });
+  log({ op: 'join', ev: ev.id, fee, uid, here: !pre, pre, note: pre ? 'Бесплатная предзапись: ничего не списано, взнос ' + fee + ' CROWN спишется при «Я здесь» с 19:30' : 'Запись с оплатой: взнос ' + fee + ' CROWN списан с баланса в эскроу турнира, участие подтверждено' });
+  if (pre) msg(uid, 'pre_ok', { fee }, true);
   return { ok: true };
 }
 
@@ -148,15 +165,15 @@ function refund(ev, tr, uid, why) {
   const p = store.player(uid), amt = pl.paid;
   p.crown = r2((p.crown || 0) + amt);
   pl.paid = 0; pl.refunded = amt; pl.out = why;
-  log({ op: 'refund', ev: ev.id, fee: tr.fee, uid, amt, why });
+  log({ op: 'refund', ev: ev.id, fee: tr.fee, uid, amt, why, note: 'Возврат взноса ' + amt + ' CROWN из эскроу турнира на баланс игрока (' + ({ leave: 'игрок отменил запись', few: 'турнир отменён: мало участников', noconfirm: 'не подтвердил участие', 'cancel-org': 'турнир отменён организатором' }[why] || why) + ')' });
   return amt;
 }
 
 export function leave(uid) {
   uid = String(uid);
   const ev = cur(), ph = phaseNow(ev), tr = tierOf(ev, uid);
-  if (!tr || !tr.players[uid].paid) return { error: 'not_in' };
-  if (ph !== 'reg' && ph !== 'checkin') return { error: 'closed' };
+  if (!tr || !(tr.players[uid].paid || tr.players[uid].pre)) return { error: 'not_in' };
+  if (ph !== 'reg' && ph !== 'checkin' && !(ph === 'locked' && ev.phase !== 'run' && ev.phase !== 'done' && now() < ev.start)) return { error: 'closed' };   // отменить запись можно до самого старта
   refund(ev, tr, uid, 'leave');
   delete tr.players[uid];
   tr.order = tr.order.filter((k) => k !== uid);
@@ -167,8 +184,16 @@ export function leave(uid) {
 export function here(uid) {
   uid = String(uid);
   const ev = cur(), ph = phaseNow(ev), tr = tierOf(ev, uid);
-  if (!tr || !tr.players[uid].paid) return { error: 'not_in' };
+  if (!tr || !(tr.players[uid].paid || tr.players[uid].pre)) return { error: 'not_in' };
   if (ph !== 'checkin') return { error: ph === 'reg' ? 'too_early' : 'closed' };
+  const pl = tr.players[uid];
+  if (!pl.paid) {   // предзапись: взнос списываем при подтверждении
+    const fee = tr.fee;
+    if (free(uid) < fee) return { error: 'no_money', need: fee, have: free(uid) };
+    const p = store.player(uid); p.crown = r2((p.crown || 0) - fee);
+    pl.paid = fee; pl.pre = undefined;
+    log({ op: 'charge-here', ev: ev.id, fee, uid });
+  }
   tr.players[uid].here = true;
   save();
   log({ op: 'here', ev: ev.id, fee: tr.fee, uid });
@@ -512,7 +537,7 @@ export function step() {
   if (cfg().cancel && ev.phase !== 'run' && ev.phase !== 'done') {   // отмена до старта: взносы назад сразу
     for (const f of FEES) {
       const tr = ev.tiers[f];
-      for (const k of Object.keys(tr.players)) { if (tr.players[k].paid) { const fee = tr.players[k].paid; refund(ev, tr, k, 'cancel-org'); msg(k, 'cancel_org', { fee }); } delete tr.players[k]; }
+      for (const k of Object.keys(tr.players)) { if (tr.players[k].paid) { const fee = tr.players[k].paid; refund(ev, tr, k, 'cancel-org'); msg(k, 'cancel_org', { fee }); } else msg(k, 'cancel_pre', {}); delete tr.players[k]; }
       if (tr.order.length) { tr.order = []; save(); }
     }
     return;
@@ -522,7 +547,10 @@ export function step() {
     // 18:55 — кто не нажал «Я здесь», выбывает с возвратом
     for (const f of FEES) {
       const tr = ev.tiers[f];
-      for (const k of Object.keys(tr.players)) if (tr.players[k].paid && !tr.players[k].here) { refund(ev, tr, k, 'noconfirm'); msg(k, 'drop', { fee: f }); }
+      for (const k of Object.keys(tr.players)) {
+        if (tr.players[k].paid && !tr.players[k].here) { refund(ev, tr, k, 'noconfirm'); msg(k, 'drop', { fee: f }); }
+        else if (!tr.players[k].paid) { msg(k, 'drop_pre', {}); delete tr.players[k]; tr.order = tr.order.filter((x) => x !== k); }   // предзапись без подтверждения: ничего не списывалось
+      }
     }
     ev.phase = 'locked';
     save();
@@ -569,45 +597,75 @@ function summary(ev) {
 
 // ── бот: анонсы и напоминания ───────────────────────────────────────────────
 const TX = {
-  ru: { ann1: '🏆 Завтра в 19:00 МСК — покерный турнир Crown Cards. Вход один — 50 CROWN. Первый час можно докупать ребаи (обычный и двойной), на перерыве после него — аддон. Гарантированный призовой фонд {gtd} CROWN: если взносов соберётся меньше, остальное добавит организатор. Призы получает примерно каждый восьмой игрок (не меньше трёх мест), размеры — по стандартной покерной таблице. Запись в зале, на покерном столе. 18+.',
-    ann2: '🏆 Сегодня в 19:00 МСК — покерный турнир Crown Cards. Вход один — 50 CROWN, ребаи в первый час, аддон на перерыве. Гарантированный призовой фонд {gtd} CROWN, призы по стандартной покерной таблице (не меньше трёх мест). Запись до 18:55, на покерном столе. 18+.',
+  ru: { ann1: '🏆 Завтра в {st} МСК — покерный турнир Crown Cards. Вход один — 200 CROWN. Первый час можно докупать ребаи (обычный и двойной), на перерыве после него — аддон. Гарантированный призовой фонд {gtd} CROWN: если взносов соберётся меньше, остальное добавит организатор. Призы получает примерно каждый восьмой игрок (не меньше трёх мест), размеры — по стандартной покерной таблице. Запись в зале, на покерном столе. 18+.',
+    ann2: '🏆 Сегодня в {st} МСК — покерный турнир Crown Cards. Вход один — 200 CROWN, ребаи в первый час, аддон на перерыве. Гарантированный призовой фонд {gtd} CROWN, призы по стандартной покерной таблице (не меньше трёх мест). Запись до {c2}, на покерном столе. 18+.',
     cancel_org: 'Турнир отменён организатором. Взнос {fee} CROWN вернулся на баланс.',
-    r60: 'Через час покерный турнир ({fee} CROWN). С 18:30 до 18:55 МСК нажми «Я здесь», иначе выбываешь, взнос вернётся.',
-    r30: 'Подтверждение открыто: нажми «Я здесь» до 18:55 МСК. Старт в 19:00.',
+    r60: 'Через час покерный турнир ({fee} CROWN). С {c1} до {c2} МСК нажми «Я здесь», иначе выбываешь, взнос вернётся.',
+    r30: 'Подтверждение открыто: нажми «Я здесь» до {c2} МСК. Старт в {st}.',
     game: 'Покерный турнир ({fee} CROWN) начался! Заходи за свой стол. Если тебя нет, карты сбрасываются сами.',
     out: 'Ты выбыл из турнира: {place} место. Спасибо за игру!',
     cancel: 'Турнир {fee} CROWN отменён: подтвердили меньше {min} игроков. Взнос {fee} CROWN вернулся на баланс.',
-    drop: 'Ты не подтвердил участие до 18:55 — взнос {fee} CROWN вернулся на баланс.',
+    drop: 'Ты не подтвердил участие до {c2} — взнос {fee} CROWN вернулся на баланс.',
     prize: '🏆 {place} место в покерном турнире! На баланс зачислено {amt} CROWN.', btn: 'Открыть турнир',
     rt_refund: 'Тестовый турнир закончен: возвращено {amt} CROWN, всё списанное в тесте. Спасибо!',
     mtt_moved: 'Вас пересадили за стол {no}.', mtt_offer: 'Вы вылетели, но можно сделать ребай: {s} с на решение. Откройте лобби турнира.', mtt_break: 'Перерыв ({m} мин): можно докупить аддон. Откройте лобби турнира.', mtt_rebuy_no: 'Ребай не применён: стек уже больше стартового или период закончился. Деньги не списаны.' },
-  en: { ann1: '🏆 Tomorrow at 19:00 Moscow time — the Crown Cards Poker Tournament. One entry: 50 CROWN. Rebuys (single and double) during the first hour, an add-on at the break after it. Guaranteed prize pool: {gtd} CROWN — if entries come in lower, the organiser tops it up. Roughly one in eight players is paid (at least three places), prizes follow a standard poker payout table. Sign up in the hall at the poker table. 18+.',
-    ann2: '🏆 Today at 19:00 Moscow time — the Crown Cards Poker Tournament. One entry: 50 CROWN, rebuys in the first hour, add-on at the break. Guaranteed prize pool {gtd} CROWN, standard poker payout table (at least three places). Sign up by 18:55 at the poker table. 18+.',
+  en: { ann1: '🏆 Tomorrow at 19:00 Moscow time — the Crown Cards Poker Tournament. One entry: 200 CROWN. Rebuys (single and double) during the first hour, an add-on at the break after it. Guaranteed prize pool: {gtd} CROWN — if entries come in lower, the organiser tops it up. Roughly one in eight players is paid (at least three places), prizes follow a standard poker payout table. Sign up in the hall at the poker table. 18+.',
+    ann2: '🏆 Today at 19:00 Moscow time — the Crown Cards Poker Tournament. One entry: 200 CROWN, rebuys in the first hour, add-on at the break. Guaranteed prize pool {gtd} CROWN, standard poker payout table (at least three places). Sign up by {c2} at the poker table. 18+.',
     cancel_org: 'The tournament was cancelled by the organiser. Your {fee} CROWN entry is back on your balance.',
-    r60: 'The poker tournament ({fee} CROWN) starts in an hour. Tap “I\'m here” between 18:30 and 18:55 Moscow time, or you drop out and get your entry back.',
-    r30: 'Check-in is open: tap “I\'m here” by 18:55 Moscow time. Start at 19:00.',
+    r60: 'The poker tournament ({fee} CROWN) starts in an hour. Tap “I\'m here” between {c1} and {c2} Moscow time, or you drop out and get your entry back.',
+    r30: 'Check-in is open: tap “I\'m here” by {c2} Moscow time. Start at 19:00.',
     game: 'The poker tournament ({fee} CROWN) has started! Take your seat. If you\'re away, your cards are folded automatically.',
     out: 'You\'re out of the tournament: place {place}. Thanks for playing!',
     cancel: 'The {fee} CROWN tournament is cancelled: fewer than {min} players checked in. Your {fee} CROWN entry is back on your balance.',
-    drop: 'You didn\'t check in by 18:55 — your {fee} CROWN entry is back on your balance.',
+    drop: 'You didn\'t check in by {c2} — your {fee} CROWN entry is back on your balance.',
     prize: '🏆 Place {place} in the Poker Tournament! {amt} CROWN added to your balance.', btn: 'Open tournament',
     rt_refund: 'The test tournament is over: {amt} CROWN refunded, everything you spent in the test. Thank you!',
     mtt_moved: 'You were moved to table {no}.', mtt_offer: 'You busted, but a rebuy is available: {s} s to decide. Open the tournament lobby.', mtt_break: 'Break ({m} min): add-on is available. Open the tournament lobby.', mtt_rebuy_no: 'Rebuy not applied: your stack is above the starting stack or the period ended. Nothing was charged.' },
 };
-TX.uk = { ...TX.ru, ann1: '🏆 Завтра о 19:00 за Москвою — покерний турнір Crown Cards. Вхід один — 50 CROWN. Першу годину можна докуповувати ребаї (звичайний і подвійний), на перерві після неї — аддон. Гарантований призовий фонд {gtd} CROWN: якщо внесків буде менше, решту додасть організатор. Призи отримує приблизно кожен восьмий гравець (не менше трьох місць), розміри — за стандартною покерною таблицею. Запис у залі, на покерному столі. 18+.',
-  ann2: '🏆 Сьогодні о 19:00 за Москвою — покерний турнір Crown Cards. Вхід один — 50 CROWN, ребаї в першу годину, аддон на перерві. Гарантований призовий фонд {gtd} CROWN, призи за стандартною покерною таблицею. Запис до 18:55. 18+.',
-  r60: 'За годину покерний турнір ({fee} CROWN). З 18:30 до 18:55 натисни «Я тут», інакше вибуваєш, внесок повернеться.',
-  r30: 'Підтвердження відкрите: натисни «Я тут» до 18:55. Старт о 19:00.',
+TX.uk = { ...TX.ru, ann1: '🏆 Завтра о {st} за Москвою — покерний турнір Crown Cards. Вхід один — 200 CROWN. Першу годину можна докуповувати ребаї (звичайний і подвійний), на перерві після неї — аддон. Гарантований призовий фонд {gtd} CROWN: якщо внесків буде менше, решту додасть організатор. Призи отримує приблизно кожен восьмий гравець (не менше трьох місць), розміри — за стандартною покерною таблицею. Запис у залі, на покерному столі. 18+.',
+  ann2: '🏆 Сьогодні о {st} за Москвою — покерний турнір Crown Cards. Вхід один — 200 CROWN, ребаї в першу годину, аддон на перерві. Гарантований призовий фонд {gtd} CROWN, призи за стандартною покерною таблицею. Запис до {c2}. 18+.',
+  r60: 'За годину покерний турнір ({fee} CROWN). З {c1} до {c2} натисни «Я тут», інакше вибуваєш, внесок повернеться.',
+  r30: 'Підтвердження відкрите: натисни «Я тут» до {c2}. Старт о {st}.',
   game: 'Покерний турнір ({fee} CROWN) почався! Сідай за свій стіл. Якщо тебе немає, карти скидаються самі.',
   out: 'Ти вибув з турніру: {place} місце. Дякуємо за гру!',
   cancel: 'Турнір {fee} CROWN скасовано: підтвердили менше {min} гравців. Внесок {fee} CROWN повернувся на баланс.',
-  drop: 'Ти не підтвердив участь до 18:55 — внесок {fee} CROWN повернувся на баланс.',
+  drop: 'Ти не підтвердив участь до {c2} — внесок {fee} CROWN повернувся на баланс.',
   prize: '🏆 {place} місце в покерному турнірі! На баланс зараховано {amt} CROWN.', btn: 'Відкрити турнір' };
+
+const LINK = 'https://t.me/CrownCards_game?startapp=sat';
+TX.ru.pre_ok = '✅ Вы записаны на покерный турнир Crown Cards: среда 23.12, 20:00 МСК. Это предрегистрация: пока ничего не списано. Взнос {fee} CROWN спишется, когда вы нажмёте «Я здесь» с {c1} до {c2} МСК. Не нажмёте — ничего не спишется. Нужны CROWN? Их можно купить прямо в турнире за GRAM.';
+TX.ru.drop_pre = 'Вы не подтвердили участие в турнире до {c2} МСК, поэтому не участвуете. Ничего не списывалось.';
+TX.ru.cancel_pre = 'Турнир отменён организатором. Ничего списано не было.';
+TX.ru.r30 = 'Подтверждение открыто: нажмите «Я здесь» до {c2} МСК. Взнос 200 CROWN спишется при подтверждении. Старт в {st}.';
+TX.en.pre_ok = '✅ You are pre-registered for the Crown Cards Poker Tournament: Wednesday, Dec 23, 20:00 Moscow time. Nothing has been charged yet. The {fee} CROWN entry is taken only when you tap “I\'m here” between {c1} and {c2} Moscow time. If you don\'t, nothing is charged. Need CROWN? You can buy it right inside the tournament with GRAM.';
+TX.en.drop_pre = 'You did not check in by {c2} Moscow time, so you are not in the tournament. Nothing was charged.';
+TX.en.cancel_pre = 'The tournament was cancelled by the organiser. Nothing was charged.';
+TX.en.r30 = 'Check-in is open: tap “I\'m here” by {c2} Moscow time. The 200 CROWN entry is taken at check-in. Start at {st}.';
+TX.uk.pre_ok = '✅ Ви записані на покерний турнір Crown Cards: середа 23.12, 20:00 за Москвою. Це попередній запис: нічого не списано. Внесок {fee} CROWN спишеться, коли ви натиснете «Я тут» з {c1} до {c2} за Москвою. Не натиснете — нічого не спишеться. Потрібні CROWN? Їх можна купити просто в турнірі за GRAM.';
+TX.uk.drop_pre = 'Ви не підтвердили участь до {c2} за Москвою, тому не берете участі. Нічого не списувалось.';
+TX.uk.cancel_pre = 'Турнір скасовано організатором. Нічого не списувалось.';
+TX.uk.r30 = 'Підтвердження відкрите: натисніть «Я тут» до {c2} за Москвою. Внесок 200 CROWN спишеться при підтвердженні. Старт о {st}.';
+// анонс (20.12.2026): текст один на все места; {tbl} — таблица призов из реальной функции расчёта (mtt.splitFund) на момент отправки
+TX.ru.ann_pre = '🏆 Покерный турнир Crown Cards\nСреда, 23 декабря, 20:00 по Москве\n\nПредрегистрация открыта, взнос при старте. Записаться можно уже сейчас и бесплатно: 200 CROWN спишутся только тогда, когда вы нажмёте «Я здесь» с 19:30 до 19:55 МСК. Не подтвердили — ничего не списывается.\n\nКак играем\n— Вход один: 200 CROWN. Стартовый стек: 10 000 фишек.\n— Техасский холдем, столы до 8 игроков, уровни по 12 минут.\n— Первый час (5 уровней): поздняя регистрация и ребаи без ограничения. Ребай 200 CROWN даёт +10 000 фишек, двойной ребай 400 CROWN — +20 000 (только вместо вылета).\n— Потом перерыв 5 минут и аддон один раз: 200 CROWN = +15 000 фишек.\n— Игра идёт примерно 3–4 часа.\n\nПризы\n— Гарантия: 10 000 CROWN. Если взносов и докупок соберётся меньше, остальное добавит организатор. Комиссии нет.\n— Призы получает около 13% участников, но не меньше трёх мест. Размеры — по стандартной покерной лестнице, зачисляются сразу на баланс.\nПримеры при призовом фонде 10 000 CROWN:\n{tbl}\n\nКак записаться\nОткройте игру и нажмите «Записаться»: ' + LINK + '\nНет CROWN? Купите прямо в турнире за GRAM.\n\nCROWN — игровая монета Crown Cards. Турнир состоится, если подтвердят участие не меньше 3 человек, иначе всё вернётся. 18+.';
+TX.en.ann_pre = '🏆 Crown Cards Poker Tournament\nWednesday, December 23, 20:00 Moscow time\n\nPre-registration is open, the entry is taken at the start. You can sign up right now for free: the 200 CROWN is charged only when you tap “I\'m here” between 19:30 and 19:55 Moscow time. If you don\'t confirm, nothing is charged.\n\nHow it works\n— One entry: 200 CROWN. Starting stack: 10,000 chips.\n— Texas Hold\'em, tables of up to 8, 12-minute levels.\n— First hour (5 levels): late registration and unlimited rebuys. A 200 CROWN rebuy gives +10,000 chips, a double rebuy of 400 CROWN gives +20,000 (only instead of busting).\n— Then a 5-minute break and a one-time add-on: 200 CROWN = +15,000 chips.\n— About 3–4 hours of play.\n\nPrizes\n— Guaranteed prize pool: 10,000 CROWN. If entries and rebuys come to less, the organiser adds the rest. No rake.\n— About 13% of players are paid, at least three places, by a standard poker payout ladder, straight to your balance.\nExamples with a 10,000 CROWN pool:\n{tbl}\n\nHow to sign up\nOpen the game and tap “Sign up”: ' + LINK + '\nNo CROWN? Buy it right inside the tournament with GRAM.\n\nCROWN is the in-game coin of Crown Cards. The tournament runs if at least 3 players confirm, otherwise everything is refunded. 18+.';
+TX.uk.ann_pre = '🏆 Покерний турнір Crown Cards\nСереда, 23 грудня, 20:00 за Москвою\n\nПопередній запис відкрито, внесок при старті. Записатися можна вже зараз і безкоштовно: 200 CROWN спишуться лише тоді, коли ви натиснете «Я тут» з 19:30 до 19:55 за Москвою. Не підтвердили — нічого не списується.\n\nЯк граємо\n— Вхід один: 200 CROWN. Стартовий стек: 10 000 фішок.\n— Техаський холдем, столи до 8 гравців, рівні по 12 хвилин.\n— Перша година (5 рівнів): пізня реєстрація та ребаї без обмежень. Ребай 200 CROWN дає +10 000 фішок, подвійний 400 CROWN — +20 000 (лише замість вильоту).\n— Потім перерва 5 хвилин і аддон один раз: 200 CROWN = +15 000 фішок.\n— Гра триває приблизно 3–4 години.\n\nПризи\n— Гарантія: 10 000 CROWN. Якщо внесків і докупок буде менше, решту додасть організатор. Комісії немає.\n— Призи отримує близько 13% учасників, але не менше трьох місць, за стандартною покерною драбиною, одразу на баланс.\nПриклади при призовому фонді 10 000 CROWN:\n{tbl}\n\nЯк записатися\nВідкрийте гру й натисніть «Записатися»: ' + LINK + '\nНемає CROWN? Купіть прямо в турнірі за GRAM.\n\nCROWN — ігрова монета Crown Cards. Турнір відбудеться, якщо підтвердять участь не менше 3 людей, інакше все повернеться. 18+.';
+// утреннее напоминание в день турнира: НЕ планируется, шлётся только по команде владельца (op broadcast, key morning)
+TX.ru.morning = '🏆 Сегодня в 20:00 по Москве — покерный турнир Crown Cards! Гарантия 10 000 CROWN, вход 200 CROWN. Если вы записаны, не забудьте нажать «Я здесь» с 19:30 до 19:55 МСК: тогда спишется взнос. Ещё не записаны? Успеете: ' + LINK + '\nНет CROWN? Купите прямо в турнире за GRAM. 18+.';
+TX.en.morning = '🏆 Today at 20:00 Moscow time — the Crown Cards Poker Tournament! 10,000 CROWN guaranteed, entry 200 CROWN. If you are signed up, remember to tap “I\'m here” between 19:30 and 19:55 Moscow time: that is when the entry is taken. Not signed up yet? There is still time: ' + LINK + '\nNo CROWN? Buy it right inside the tournament with GRAM. 18+.';
+TX.uk.morning = '🏆 Сьогодні о 20:00 за Москвою — покерний турнір Crown Cards! Гарантія 10 000 CROWN, вхід 200 CROWN. Якщо ви записані, не забудьте натиснути «Я тут» з 19:30 до 19:55 за Москвою: тоді спишеться внесок. Ще не записані? Встигнете: ' + LINK + '\nНемає CROWN? Купіть прямо в турнірі за GRAM. 18+.';
+
+const hmMsk = (ms) => new Date(ms + MSK).toISOString().slice(11, 16);
+function tfill(s, v) {
+  const e = S().cur, T = e ? times(e.start) : null;
+  const all = { ...(T ? { c1: hmMsk(T.checkFrom), c2: hmMsk(T.checkTo), st: hmMsk(T.start) } : {}), ...(v || {}) };
+  return s.replace(/\{(\w+)\}/g, (m, k) => (all[k] != null ? all[k] : m));
+}
 function msg(uid, key, v, button) {
   const lang = (notify.langOf && notify.langOf(uid)) || 'ru';
   const d = TX[lang] || TX.en;
   let s = d[key] || TX.ru[key];
-  if (v) s = s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m));
+  v = v || {};
+  s = tfill(s, v);
   const markup = { inline_keyboard: [[{ text: d.btn, web_app: { url: PLAY } }]] };
   if (H.send) return H.send(uid, key, s);
   if (!tgId(uid)) return;                                           // боты теста и гости — без сообщений
@@ -636,14 +694,71 @@ async function broadcast(key) {
     for (const uid of list) { msg(uid, key, v); await new Promise((r) => setTimeout(r, 80)); }
   } finally { annBusy = false; }
 }
+// ── ручная рассылка (20.12.2026): только по команде, не по расписанию ─────────────────────────────────────────
+// op broadcast {key, dry, limit, only}: ~22 сообщения/с, ответ 429 пережидаем, журнал logs/saturday-broadcast.jsonl (кому и чем кончилось),
+// одному человеку один и тот же key повторно не уходит. Ключи: ann_pre (анонс), morning (утро в день турнира).
+const BC_LOG = new URL('./logs/saturday-broadcast.jsonl', import.meta.url);
+const BOT_TOKEN = (() => { try { return (fs.readFileSync('/root/.secrets/crowncards-bot.env', 'utf8').match(/CROWNCARDS_BOT_TOKEN\s*=\s*(\S+)/) || [])[1] || ''; } catch (e) { return ''; } })();
+export const bcState = { running: false };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const thou = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+export function prizeTable(lang) {
+  const ru = lang === 'ru' || lang === 'uk';
+  return [10, 20, 40].map((n) => {
+    const pl = mtt.splitFund(cents(Math.max(cfg().gtd, 0)), n);
+    const places = ru ? (pl.length === 1 ? 'место' : pl.length < 5 ? 'места' : 'мест') : (pl.length === 1 ? 'place' : 'places');
+    return '— ' + n + (ru ? ' участников, ' : ' players, ') + pl.length + ' ' + places + ': ' + pl.map((p) => p.place + ') ' + thou(p.amt)).join(', ');
+  }).join('\n');
+}
+function bcDone(key) { const set = new Set(); try { for (const l of fs.readFileSync(BC_LOG, 'utf8').split('\n')) { if (!l) continue; const r = JSON.parse(l); if (r.key === key && r.ok) set.add(r.uid); } } catch (e) {} return set; }
+const bcLog = (rec) => { try { fs.appendFileSync(BC_LOG, JSON.stringify({ at: new Date(now()).toISOString(), ...rec }) + '\n'); } catch (e) {} };
+async function tgSend(uid, text, markup) {
+  for (let a = 0; a < 4; a++) {
+    try {
+      const r = await fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: String(uid), text, disable_web_page_preview: true, reply_markup: markup }), signal: AbortSignal.timeout(15000) });
+      const j = await r.json();
+      if (j.ok) return { ok: true };
+      if (j.error_code === 429) { await sleep((((j.parameters || {}).retry_after) || 5) * 1000 + 500); continue; }
+      return { ok: false, code: j.error_code, err: String(j.description || '').slice(0, 80) };
+    } catch (e) { await sleep(1000); }
+  }
+  return { ok: false, err: 'retry-exhausted' };
+}
+export function annText(key, lang) { const d = TX[lang] || TX.en; return tfill((d[key] || TX.ru[key]).replace("{tbl}", prizeTable(TX[lang] ? lang : "en")), {}); }
+export function broadcastStart({ key, dry = false, limit = 0, only = null } = {}) {
+  if (!['ann_pre', 'morning'].includes(key)) return { error: 'bad_key' };
+  if (bcState.running) return { error: 'busy', state: bcState };
+  if (!BOT_TOKEN) return { error: 'no_token' };
+  const done = bcDone(key);
+  let list = only ? only.map(String) : store.allIds().filter(tgId);
+  list = [...new Set(list)].filter((u) => !done.has(u));
+  const total = list.length;
+  if (limit > 0) list = list.slice(0, limit);
+  Object.assign(bcState, { running: !dry, key, dry, total, planned: list.length, sent: 0, failed: 0, blocked: 0, skippedDup: done.size, startedAt: Date.now(), finishedAt: 0 });
+  if (dry) return { ok: true, dry: true, ...bcState };
+  (async () => {
+    for (const uid of list) {
+      const lang = (notify.langOf && notify.langOf(uid)) || 'ru', d = TX[lang] || TX.en;
+      const text = tfill((d[key] || TX.ru[key]).replace('{tbl}', prizeTable(TX[lang] ? lang : 'en')), {});
+      const r = await tgSend(uid, text, { inline_keyboard: [[{ text: d.btn, web_app: { url: PLAY } }]] });
+      if (r.ok) bcState.sent++; else if (r.code === 403 || r.code === 400) bcState.blocked++; else bcState.failed++;
+      bcLog({ key, uid, ok: r.ok, code: r.code, err: r.err });
+      await sleep(45);
+    }
+    bcState.running = false; bcState.finishedAt = Date.now();
+    log({ op: 'broadcast', key, sent: bcState.sent, blocked: bcState.blocked, failed: bcState.failed, planned: bcState.planned });
+  })().catch((e) => { bcState.running = false; console.error('[broadcast]', e.message); });
+  return { ok: true, ...bcState };
+}
 function remind(ev, t, T) {
   const st = S(), once = (k) => (st.sent[k] ? false : (st.sent[k] = true, store.touch(), true));
-  const regd = () => FEES.flatMap((f) => Object.keys(ev.tiers[f].players).filter((k) => ev.tiers[f].players[k].paid).map((k) => [k, f]));
+  const regd = () => FEES.flatMap((f) => Object.keys(ev.tiers[f].players).filter((k) => ev.tiers[f].players[k].paid || ev.tiers[f].players[k].pre).map((k) => [k, f]));
   const win = (at) => t >= at && t < at + 120 * MIN;       // после перезапуска старые напоминания не догоняем
   if (cfg().announce && win(T.annFri) && once(ev.id + ':annFri')) broadcast('ann1');
   if (cfg().announce && win(T.annSat) && once(ev.id + ':annSat')) broadcast('ann2');
-  if (t >= T.r60 && t < T.checkFrom && once(ev.id + ':r60')) for (const [k, f] of regd()) msg(k, 'r60', { fee: f }, true);
-  if (t >= T.checkFrom && t < T.checkTo && once(ev.id + ':r30')) for (const [k] of regd()) if (!ev.tiers[FEES.find((f) => ev.tiers[f].players[k])].players[k].here) msg(k, 'r30', null, true);
+  if (cfg().remind60 && scheduled(ev) && t >= T.r60 && t < T.checkFrom && once(ev.id + ':r60')) for (const [k, f] of regd()) msg(k, 'r60', { fee: f }, true);
+  if (cfg().checkinNotice && scheduled(ev) && t >= T.checkFrom && t < T.checkTo && once(ev.id + ':r30')) for (const [k] of regd()) if (!ev.tiers[FEES.find((f) => ev.tiers[f].players[k])].players[k].here) msg(k, 'r30', null, true);
 }
 
 // ── экран турнира ───────────────────────────────────────────────────────────
@@ -654,7 +769,8 @@ function tierView(ev, tr, uid) {
   const nPaid = tr.mtt ? tr.mtt.cnt.entries : ids.filter((k) => tr.players[k].paid).length;
   const pot = tr.status === 'done' ? tr.pot : tr.mtt ? mtt.pool(tr).gross : ids.reduce((a, k) => a + (tr.players[k].paid || 0), 0);
   const fund = tr.status === 'done' ? tr.fund : tr.mtt ? mtt.pool(tr).fund : Math.max(r2(pot), gtd);
-  const plan = tr.status === 'done' && tr.prizes && tr.prizes.length ? null : mtt.splitFund(cents(fund), Math.max(nPaid, 3)).map((p) => ({ place: p.place, pct: p.pct, amt: p.amt }));
+  const nPlan = tr.status === 'reg' && !tr.mtt ? ids.length : nPaid;
+  const plan = tr.status === 'done' && tr.prizes && tr.prizes.length ? null : mtt.splitFund(cents(fund), Math.max(nPlan, 3)).map((p) => ({ place: p.place, pct: p.pct, amt: p.amt }));
   const name = (k) => (tr.players[k] ? tr.players[k].name : '');
   let level = null, myTable = null;
   if (tr.status === 'poker') {
@@ -664,8 +780,8 @@ function tierView(ev, tr, uid) {
     for (const r of H.poker ? H.poker.tourRooms(tidOf(ev, tr)) : []) if (r.seats.some((p) => p && p.id === uid)) myTable = { code: r.code, no: r.tour.no };
   }
   const myOut = tr.out.find((o) => o.uid === uid);
-  return { fee: tr.fee, status: tr.status, n: ids.length, here: ids.filter((k) => tr.players[k].here).length,
-    pot: r2(pot), fund, gtd, overlay: r2(Math.max(0, fund - pot)), plan: plan ? plan.slice(0, 12) : undefined, paid: mtt.paidPlaces(Math.max(nPaid, 3)), split: SPLIT, start: cfgM.startChips,
+  return { fee: tr.fee, status: tr.status, n: ids.length, nPaid: ids.filter((k) => tr.players[k].paid).length, here: ids.filter((k) => tr.players[k].here).length,
+    pot: r2(pot), fund, gtd, overlay: r2(Math.max(0, fund - pot)), plan: plan ? plan.slice(0, 12) : undefined, paid: mtt.paidPlaces(Math.max(nPlan, 3)), split: SPLIT, start: cfgM.startChips,
     cfg: { fee: cfgM.fee, levelMin: cfgM.levelMs / MIN, lateMin: cfgM.lateMs / MIN, addonChips: Math.round(cfgM.startChips * cfgM.addon.chipsMult), addonCost: cfgM.fee * cfgM.addon.costMult, rebuyCost: cfgM.fee * cfgM.rebuy.costMult, breakMin: cfgM.addon.breakMs / MIN,
       levels: cfgM.levels.slice(0, 14).map((sb, k) => ({ n: k + 1, sb, bb: sb * 2 })), table: [10, 20, 30, 50, 75, 100, 150, 200].map((n) => ({ n, paid: mtt.paidPlaces(n), pct: mtt.prizeSplit(n).slice(0, 5) })) }, levelMin: cfgM.levelMs / MIN, levelSec: Math.round((tr.levelMs || cfgM.levelMs) / 1000), total: tr.total || 0, left: tr.mtt ? tr.mtt.left : Object.keys(tr.alive || {}).length,
     level, myTable, myPlace: myOut ? myOut.place : null, mtt: tr.mtt ? { on: true, tables: H.poker ? H.poker.tourRooms(tidOf(ev, tr)).length : 0, late: mtt.lateLeft(tr), brk: tr.mtt.breakUntil ? Math.max(0, tr.mtt.breakUntil - now()) : 0 } : undefined,
@@ -678,9 +794,9 @@ export function view(uid) {
   uid = String(uid || '');
   const m = mode(), ev = cur(), T = times(ev.start), mine = tierOf(ev, uid);
   const last = S().last && ev.phase === 'reg' && now() - S().last.start < 2 * 24 * 60 * MIN ? S().last : null;
-  return { mode: m, open: allowed(uid), now: now(), ev: { id: ev.id, phase: phaseNow(ev), ...T },
+  return { mode: m, open: allowed(uid), now: now(), ev: { id: ev.id, phase: phaseNow(ev), none: !scheduled(ev), ...T },
     min: cfg().minPlayers, fees: FEES, rake: RAKE_PCT, gtd: cfg().gtd, split: SPLIT, free: free(uid), tg: tgId(uid), rt: rtView(uid),
-    me: mine ? { fee: mine.fee, here: mine.players[uid].here, paid: mine.players[uid].paid, out: mine.players[uid].out || null } : null,
+    me: mine ? { fee: mine.fee, here: mine.players[uid].here, paid: mine.players[uid].paid, pre: Boolean(mine.players[uid].pre), out: mine.players[uid].out || null } : null,
     tiers: FEES.map((f) => tierView(ev, ev.tiers[f], uid)),
     test: isAdmin(uid) ? tierView(ev, S().test || emptyTest(), uid) : null,
     last: last ? { id: last.id, tiers: FEES.map((f) => tierView(last, last.tiers[f], uid)) } : null };
@@ -728,7 +844,7 @@ export function api({ who }) {
     if (!seenIds.has(k) && seenIds.size < 2000) { seenIds.add(k); log({ op: 'view', who: k, tg: Boolean(u && u.tg) }); }   // кто смотрит экран турнира (отладка доступа)
     res.json(view(u ? u.id : ''));
   });
-  r.post('/join', (req, res) => { const u = me(req, res); if (!u) return; const j = join(u.id, u.name, req.body && req.body.fee, req.body && req.body.adult === true); res.status(j.error ? 400 : 200).json(j.error ? j : view(u.id)); });
+  r.post('/join', (req, res) => { const u = me(req, res); if (!u) return; const j = join(u.id, u.name, req.body && req.body.fee, req.body && req.body.adult === true, req.body && req.body.pay === true); res.status(j.error ? 400 : 200).json(j.error ? j : view(u.id)); });
   r.post('/leave', (req, res) => { const u = me(req, res); if (!u) return; const j = leave(u.id); res.status(j.error ? 400 : 200).json(j.error ? j : view(u.id)); });
   for (const [p, fn] of [['/test/sit', (u, b) => testSit(u.id, u.name, b)], ['/test/leave', (u) => testLeave(u.id)], ['/test/start', (u) => testStart(u.id)], ['/test/reset', (u) => testReset(u.id)]]) {
     r.post(p, (req, res) => { const u = me(req, res); if (!u) return; const j = fn(u, req.body || {}); res.status(j.error ? 400 : 200).json(j.error ? j : view(u.id)); });
@@ -743,7 +859,7 @@ export function api({ who }) {
     let tok = ''; try { tok = fs.readFileSync(RT_TOKEN, 'utf8').trim(); } catch (e) {}
     if (!tok || req.get('X-Rt-Token') !== tok) return res.status(403).json({ error: 'forbidden' });
     const b = req.body || {};
-    const f = { 'rt-create': () => rtCreate(b), 'rt-allow': () => rtAllow(b.uids), 'rt-start': () => rtStart(b), 'rt-abort': () => rtAbort(), 'rt-status': () => rtStatus(), 'rt-refund': () => rtRefund({ limit: Number(b.limit) || 0, dry: b.dry === true, uid: b.uid || null }) }[b.op];
+    const f = { 'rt-create': () => rtCreate(b), 'rt-allow': () => rtAllow(b.uids), 'rt-start': () => rtStart(b), 'rt-abort': () => rtAbort(), 'rt-status': () => rtStatus(), 'broadcast': () => broadcastStart({ key: b.key, dry: b.dry === true, limit: Number(b.limit) || 0, only: Array.isArray(b.only) ? b.only : null }), 'bc-status': () => ({ ...bcState }), 'text': () => ({ ru: annText(b.key, 'ru'), en: annText(b.key, 'en'), uk: annText(b.key, 'uk') }), 'rt-refund': () => rtRefund({ limit: Number(b.limit) || 0, dry: b.dry === true, uid: b.uid || null }) }[b.op];
     if (!f) return res.status(400).json({ error: 'bad_op' });
     res.json(f());
   });

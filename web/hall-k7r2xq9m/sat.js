@@ -20,7 +20,7 @@ zh: "周六锦标赛|周六锦标赛 · 报名|周六 19:00(莫斯科时间)|{t}
 };
 const tg = window.Telegram && window.Telegram.WebApp;
 // дата старта берётся из события (12.12: бывают переносы с субботы)
-const dateMsk = (ms) => { try { return new Intl.DateTimeFormat(lang, {day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow"}).format(ms) + " " + (lang === "ru" || lang === "uk" ? "МСК" : "MSK"); } catch (e) { return "19:00 MSK"; } };
+const dateMsk = (ms) => { try { return new Intl.DateTimeFormat(lang, {day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow"}).format(ms).replace(/\s+(в|о|at|um|à|a|em|alle)\s+(?=\d)/i, " \u00b7 ") + "\u00a0" + (lang === "ru" || lang === "uk" ? "МСК" : "MSK"); } catch (e) { return "19:00 MSK"; } };
 const lang = ((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || navigator.language || "ru").slice(0, 2);
 // 08.12: турнир покерный — эти строки заменяют прежние (title plaque r4 r5 yourGame waitNext table bracket round qf sf bronze pts)
 const PK = "title plaque r4 r5 yourGame waitNext table bracket round qf sf bronze pts".split(" ");
@@ -46,17 +46,34 @@ K.forEach((k, i) => D[k] = src[i] || ru[i]);
 // 11.12: ОДИН турнир (вход 50), ребаи, аддон, GTD 10 000, призы по таблице — тексты правил для всех языков (ru/uk по-русски, остальные по-английски)
 const RU2 = lang === "ru" || lang === "uk", X = (a, b) => (RU2 ? a : b);
 Object.assign(D, {
-  r1: X("Один вход — 50 CROWN. Старт {date}. Техасский холдем, столы до 8 игроков, стартовый стек 10 000 фишек.", "One entry: 50 CROWN. Starts {date}. Texas Hold'em, tables of up to 8, starting stack 10,000 chips."),
-  r2: X("С 18:30 до 18:55 МСК нажми «Я здесь». Не нажал — выбываешь, взнос возвращается. Меньше {min} подтвердивших — турнир отменяется, взнос возвращается.", "Tap “I'm here” between 18:30 and 18:55 Moscow time or you drop out and get your entry back. Fewer than {min} checked in: cancelled, entries refunded."),
-  r3: X("Первый час (до конца 5-го уровня) — поздняя регистрация и ребаи без ограничения: ребай 50 CROWN = +10 000 фишек, если у тебя не больше стартового стека или ты вылетел; двойной ребай 100 CROWN = +20 000 — только вместо вылета.", "First hour (to the end of level 5): late registration and unlimited rebuys. Rebuy 50 CROWN = +10,000 chips when your stack is at most the starting stack or you bust; double rebuy 100 CROWN = +20,000, only instead of busting."),
-  r4: X("После часа — перерыв 5 минут и аддон один раз: 50 CROWN = +15 000 фишек. Дальше докупиться нельзя.", "After the hour: a 5-minute break and a one-time add-on: 50 CROWN = +15,000 chips. No buying after that."),
+  r1: X("Один вход — 200 CROWN. Старт {date}. Техасский холдем, столы до 8 игроков, стартовый стек 10 000 фишек.", "One entry: 200 CROWN. Starts {date}. Texas Hold'em, tables of up to 8, starting stack 10,000 chips."),
+  r2: X("Записаться можно сразу с оплатой 200 CROWN (взнос списывается сразу, до старта можно отменить запись с полным возвратом) или бесплатной предзаписью: тогда с {c1} до {c2} МСК нажми «Я здесь» и спишется взнос 200 CROWN. Не нажал — ничего не списывается, ты не играешь. Меньше {min} подтвердивших — турнир отменяется, взносы возвращаются.", "You can register and pay the 200 CROWN entry right away (cancel before the start for a full refund) or pre-register free: then between {c1} and {c2} Moscow time tap “I'm here” and the entry is taken. If you don't, nothing is charged and you don't play. Fewer than {min} confirmed: cancelled, entries refunded."),
+  r3: X("Первый час (до конца 5-го уровня) — поздняя регистрация и ребаи без ограничения: ребай 200 CROWN = +10 000 фишек, если у тебя не больше стартового стека или ты вылетел; двойной ребай 400 CROWN = +20 000 — только вместо вылета.", "First hour (to the end of level 5): late registration and unlimited rebuys. Rebuy 200 CROWN = +10,000 chips when your stack is at most the starting stack or you bust; double rebuy 400 CROWN = +20,000, only instead of busting."),
+  r4: X("После часа — перерыв 5 минут и аддон один раз: 200 CROWN = +15 000 фишек. Дальше докупиться нельзя.", "After the hour: a 5-minute break and a one-time add-on: 200 CROWN = +15,000 chips. No buying after that."),
   r5: X("Блайнды растут каждые 12 минут (50/100, 75/150, 100/200 …), игра примерно 3–4 часа.", "Blinds go up every 12 minutes (50/100, 75/150, 100/200 …); about 3–4 hours of play."),
   r6: X("Гарантированный фонд {gtd} CROWN: если сбор (взносы + ребаи + аддоны) меньше, остальное добавляет организатор; если больше — весь сбор идёт в призы. Комиссии нет. Призы получает около 13% игроков, не меньше трёх мест, по таблице ниже, сразу на баланс.", "Guaranteed prize pool {gtd} CROWN: if entries + rebuys + add-ons come to less, the organiser adds the rest; if more, the whole pool is paid out. No rake. About 13% of players are paid (at least three places) per the table below, straight to your balance."),
   bronze: X("Не пришёл или отошёл — карты сбрасываются сами, фишки уходят на блайнды.", "Away or not there: your cards fold automatically and your chips go to the blinds."),
   e_busy_or_unrefunded: "…", e_closed: X("Закрыто", "Closed"),
+  preIn: X("Ты в предзаписи · взнос {fee} CROWN спишется при «Я здесь»", "You are pre-registered · the {fee} CROWN entry is taken when you tap “I'm here”"),
+  preJoin: X("Записаться бесплатно (взнос при старте)", "Pre-register free (entry at start)"),
+  hereWhen: X("«Я здесь» — с {c1} до {c2} МСК: тогда спишется взнос. Не нажал — ничего не списывается.", "“I'm here” — from {c1} to {c2} Moscow time: the entry is taken then. If you don't tap, nothing is charged."),
+  what: X("CROWN — игровая монета Crown Cards. На вход нужно 200 CROWN, на ребай 200 (двойной 400), на аддон 200.", "CROWN is the in-game coin of Crown Cards. You need 200 CROWN to enter, 200 per rebuy (400 for a double), 200 for the add-on."),
+  buy: X("Купить CROWN за GRAM", "Buy CROWN with GRAM"),
+  approx: X("Вход 200 CROWN ≈ {g} GRAM по текущему курсу. Предлагаем {need} CROWN: хватит на вход с запасом.", "A 200 CROWN entry ≈ {g} GRAM at the current rate. We suggest {need} CROWN: enough for the entry with a little spare."),
+  payJoin: X("Записаться — {fee} CROWN", "Register — {fee} CROWN"),
+  payPre: X("Оплатить {fee} CROWN сейчас", "Pay {fee} CROWN now"),
+  preLink: X("Записаться без оплаты (оплатить в {c1})", "Register without paying (pay at {c1})"),
+  paidIn: X("✓ Ты записан. Взнос {fee} CROWN оплачен, участие подтверждено", "✓ You are registered. The {fee} CROWN entry is paid, participation confirmed"),
+  cancelReg: X("Отменить запись (вернём {fee} CROWN)", "Cancel registration (refund {fee} CROWN)"),
+  needMore: X("Не хватает CROWN: нужно {fee}, у тебя {n}. Купи за GRAM — и вернёшься сюда.", "Not enough CROWN: need {fee}, you have {n}. Buy with GRAM and you will come back here."),
+  regN: X("Игроков записано: {n}", "Players registered: {n}"),
+  gtdLine: X("Гарантия {gtd} CROWN · Вход {fee} CROWN", "Guarantee {gtd} CROWN · Entry {fee} CROWN"),
+  paidOf: X("оплатили взнос: {n}", "entry paid: {n}"),
+  soon: X("Следующий турнир объявим позже", "The next tournament will be announced later"),
 });
 const TAVERN = (location.pathname.match(/^\/play\/(stage-[a-z0-9]+)\//) || [])[1] ? `/play/${location.pathname.split("/")[2]}/tavern/` : "/play/tavern-po4zvhf6/";
-const t = (k, v) => { let s = D[k] || k; if (v) for (const x in v) s = s.replace("{" + x + "}", v[x]); return s; };
+const hmMsk = (ms) => new Intl.DateTimeFormat("ru", {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow"}).format(ms);
+const t = (k, v) => { let s = D[k] || k; if (v) for (const x in v) s = s.replace("{" + x + "}", v[x]); if (V && V.ev) s = s.replace(/\{c1\}/g, hmMsk(V.ev.checkFrom)).replace(/\{c2\}/g, hmMsk(V.ev.checkTo)); return s; };
 const STAGE = (location.pathname.match(/^\/play\/(stage-[a-z0-9]+)\//) || [])[1];
 const MAIN = STAGE ? `/play/cc-${STAGE}.html` : "/play/";
 const HASH = location.hash;
@@ -68,6 +85,7 @@ async function api(p, body) {
   } catch (e) { return null; }
 }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const plc = n => (RU2 ? (n % 10 === 1 && n % 100 !== 11 ? "место" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "места" : "мест") : "places");
 const fmt = n => Number(n || 0).toLocaleString(document.documentElement.lang || "ru");
 function until(ms) {
   const m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
@@ -85,7 +103,7 @@ document.body.appendChild(scr);
 
 function hallOk() { const h = window.__hall, hall = document.getElementById("hall"); return h && !h.zoomed && !(hall && hall.classList.contains("menu")); }   // 12.12: плашка турнира на всех столах зала
 function drawPlaque() {
-  const show = V && (STAGE || (V.mode !== "off" && (V.open || V.me))) && hallOk() && scr.hidden;   // на стейдже плашку видят все
+  const show = V && !V.ev.none && (STAGE || (V.mode !== "off" && (V.open || V.me))) && hallOk() && scr.hidden;   // на стейдже плашку видят все
   plaque.hidden = !show;
   if (!show) return;
   plaque.firstChild.textContent = "🏆 " + t(V.me ? "title" : "plaque");
@@ -111,13 +129,34 @@ async function refresh() {
 setInterval(drawPlaque, 700);
 setInterval(() => { if (scr.hidden) refresh(); }, 60000);
 const RTCODE = new URLSearchParams(location.search).get("rt");
-(RTCODE ? api("/rt/enter", {code: RTCODE}) : Promise.resolve()).then(refresh).then(() => { if (new URLSearchParams(location.search).get("sat") || RTCODE) open(); });
+// 20.12 (срочная правка): ссылка t.me/CrownCards_game?startapp=sat открывает экран турнира сразу. Параметр берём из ?sat=1, из Telegram WebApp (start_param) и из адреса (tgWebAppStartParam / start_param в hash).
+const startSat = () => {
+  if (new URLSearchParams(location.search).get("sat")) return true;
+  let sp = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("tgWebAppStartParam") || "";
+  if (!sp) { const m = /start_param%3D([^%&]+)/.exec(location.hash) || /[#&]tgWebAppStartParam=([^&]+)/.exec(location.hash); if (m) { try { sp = decodeURIComponent(m[1]); } catch (e) {} } }
+  if (!/^sat$/i.test(sp)) return false;
+  try { if (sessionStorage.getItem("sat.sp.done")) return false; sessionStorage.setItem("sat.sp.done", "1"); } catch (e) {}   // iPhone помнит параметр всю сессию: открываем один раз
+  return true;
+};
+(RTCODE ? api("/rt/enter", {code: RTCODE}) : Promise.resolve()).then(refresh).then(() => { if (startSat() || RTCODE) open(); });
 
 function open() {
   scr.hidden = false; plaque.hidden = true;
   if (V && V.me) tab = V.fees.indexOf(V.me.fee);
-  draw(); refresh();
+  draw(); refresh(); loadInfo();
   clearInterval(poll); poll = setInterval(refresh, 5000);
+}
+let INFO = null;
+function loadInfo() {
+  fetch("/api/crownpay/info", {headers: {"X-Tg-Init": (tg && tg.initData) || "", "X-Guest": guest(), "X-Lang": lang}}).then(r => r.json()).then(j => { if (j && j.rate) { INFO = j; if (!scr.hidden) draw(); } }).catch(() => {});
+}
+// новичок без CROWN: что это за монета, сколько нужно на вход и кнопка «Купить за GRAM» (готовое окно пополнения игры, возвращает сюда)
+function buyBlock(box, tr) {
+  box.append(el("p", "satNote", t("what")));
+  if (V.free >= tr.fee || !V.tg) return;
+  const min = (INFO && INFO.min) || 10, need = Math.max(min, Math.ceil(tr.fee * 11 / 10) - Math.floor(V.free));
+  if (INFO && INFO.rate > 0) { const g = tr.fee / INFO.rate; box.append(el("p", "satNote", t("approx", {g: g.toFixed(g < 1 ? 3 : 2), need}))); }
+  const b = el("button", "btn satBig", t("buy")); b.onclick = () => location.href = MAIN + "?menu=topup&need=" + need + "&for=sat" + HASH; box.append(b);
 }
 function close() { scr.hidden = true; clearInterval(poll); drawPlaque(); }
 
@@ -141,8 +180,15 @@ function draw() {
   if (!V) return;
   const ph = V.ev.phase, now = Date.now() - (V.skew || 0);
   const when = el("p", "satWhen");
-  when.textContent = ph === "run" ? t("live") : ph === "checkin" ? t("checkin") + " · " + t("in", {t: until(V.ev.checkTo - now)}) : dateMsk(V.ev.start) + " · " + t("in", {t: until(V.ev.start - now)});
-  scr.append(when);
+  when.textContent = V.ev.none ? t("soon") : ph === "run" ? t("live") : ph === "checkin" ? t("checkin") + " · " + t("in", {t: until(V.ev.checkTo - now)}) : dateMsk(V.ev.start) + " · " + t("in", {t: until(V.ev.start - now)});
+  const heroOn = !V.ev.none && (ph === "reg" || ph === "checkin" || ph === "locked") && V.tiers.length;
+  if (heroOn) {
+    const T0 = V.tiers[0], hero = el("div", "satHero");
+    hero.append(el("div", "satHeroDate", dateMsk(V.ev.start)), el("div", "satHeroIn", ph === "checkin" ? t("checkin") + " · " + t("in", {t: until(V.ev.checkTo - now)}) : t("in", {t: until(V.ev.start - now)})),
+      el("div", "satHeroRow", ((T0.fund || 0) > (T0.gtd || V.gtd || 0)) ? X("Призовой фонд сейчас: " + fmt(T0.fund) + " CROWN", "Prize pool now: " + fmt(T0.fund) + " CROWN") : X("Гарантия " + fmt(T0.gtd || V.gtd) + " CROWN", "Guarantee " + fmt(T0.gtd || V.gtd) + " CROWN")), el("div", "satHeroFee", X("Вход " + T0.fee + " CROWN", "Entry " + T0.fee + " CROWN")), el("div", "satHeroN", t("regN", {n: T0.n})));
+    if (T0.n > T0.nPaid) hero.append(el("div", "satHeroSub", t("paidOf", {n: T0.nPaid})));
+    scr.append(hero);
+  } else scr.append(when);
   // тест втроём (Олег 08.12): только для своих, бесплатно — сели, нажали «Начать», всех сажает за покерный стол
   if (V.test) {
     const T = V.test, tb = el("div", "satGame"), meIn = T.players.some(p => p.me);
@@ -205,30 +251,45 @@ function draw() {
   const tr = V.tiers[tab], box = el("div", "satBox");
   scr.append(box);
   const canReg = ph === "reg" || ph === "checkin";
-  if (V.tiers.length === 1) {
+  if (V.tiers.length === 1 && !heroOn) {
     const sm = el("div", "satGame"), g = tr.gtd || V.gtd || 0;
-    sm.append(el("b", null, "50 CROWN · " + t("fund") + ": " + fmt(tr.fund) + " CROWN" + (g ? " (GTD " + fmt(g) + ")" : "")));
-    sm.append(el("i", null, t("players") + ": " + tr.n + (tr.overlay > 0 ? " · " + X("оверлей организатора", "organiser overlay") + " " + fmt(tr.overlay) : "")));
+    sm.append(el("b", null, tr.fee + " CROWN · " + t("fund") + ": " + fmt(tr.fund) + " CROWN" + (g ? " (GTD " + fmt(g) + ")" : "")));
+    sm.append(el("i", null, t("players") + ": " + tr.n));
     box.append(sm);
   }
   // запись / статус
   if (tr.status === "cancel") box.append(el("p", "satNote", t("cancelled").replace("8", V.min)));
+  const canLeave = canReg || (ph === "locked" && now < V.ev.start);
   if (V.me && V.me.fee === tr.fee) {
-    box.append(el("p", "satIn", t("youIn", {fee: tr.fee})));
-    if (V.me.here) box.append(el("p", "satOk", t("hereOk")));
-    else if (ph === "checkin") { const b = el("button", "btn satBig", t("here")); b.onclick = () => act("/here", {}); box.append(b); }
-    else if (canReg) box.append(el("p", "satNote", t("hereWhen")));
-    if (canReg) { const b = el("button", "btn plain", t("leave")); b.onclick = () => act("/leave", {}); box.append(b); }
+    if (V.me.paid) {
+      box.append(el("p", "satIn", t("paidIn", {fee: tr.fee})));
+    } else {
+      box.append(el("p", "satIn", t("preIn", {fee: tr.fee})));
+      if (V.me.here) box.append(el("p", "satOk", t("hereOk")));
+      else if (ph === "checkin") { const b = el("button", "btn satBig", t("here")); b.onclick = () => act("/here", {}); box.append(b); }
+      else if (canReg) {
+        if (V.free >= tr.fee) { const b = el("button", "btn satBig", t("payPre", {fee: tr.fee})); b.onclick = () => act("/join", {fee: tr.fee, adult: true, pay: true}); box.append(b); }
+        else { box.append(el("p", "satNote", t("needMore", {fee: tr.fee, n: fmt(V.free)}))); buyBlock(box, tr); }
+        box.append(el("p", "satNote", t("hereWhen")));
+      }
+    }
+    if (canLeave) { const b = el("button", "btn plain", V.me.paid ? t("cancelReg", {fee: tr.fee}) : t("leave")); b.onclick = () => act("/leave", {}); box.append(b); }
   } else if (!V.me && canReg && V.open) {
     if (!V.tg) box.append(el("p", "satNote", t("notg")));
     else {
-      box.append(el("p", "satNote", t("avail", {n: fmt(V.free)})));
+      { const gift = Math.max(0, Math.floor(V.crown != null ? V.crown : (V.total != null ? V.total : V.free)) - Math.floor(V.free));
+        box.append(el("p", "satNote", gift > 0 ? t("avail", {n: fmt(V.free)}) : X("Твой баланс: " + fmt(V.free) + " CROWN", "Your balance: " + fmt(V.free) + " CROWN"))); }
+      const enough = V.free >= tr.fee;
       const lab = el("label", "sat18"), cb = el("input"); cb.type = "checkbox"; cb.checked = adult;
-      cb.onchange = () => { adult = cb.checked; jb.disabled = !adult || V.free < tr.fee; };
+      let jb = null, pb = null;
+      const sync = () => { if (jb) jb.disabled = !adult; if (pb) pb.disabled = !adult; };
+      cb.onchange = () => { adult = cb.checked; sync(); };
       lab.append(cb, el("span", null, t("adult"))); box.append(lab);
-      const jb = el("button", "btn satBig", t("join", {fee: tr.fee})); jb.disabled = !adult || V.free < tr.fee;
-      jb.onclick = () => act("/join", {fee: tr.fee, adult: true}); box.append(jb);
-      if (V.free < tr.fee) { const b = el("button", "btn plain", t("topup")); b.onclick = () => location.href = MAIN + "?menu=topup" + HASH; box.append(b); }
+      if (enough) { jb = el("button", "btn satBig", t("payJoin", {fee: tr.fee})); jb.onclick = () => act("/join", {fee: tr.fee, adult: true, pay: true}); box.append(jb); }
+      else { box.append(el("p", "satNote", t("needMore", {fee: tr.fee, n: fmt(V.free)}))); }
+      buyBlock(box, tr);
+      if (ph === "reg") { pb = el("button", "btn plain satLink", t("preLink")); pb.onclick = () => act("/join", {fee: tr.fee, adult: true}); box.append(pb); }
+      sync();
     }
   } else if (!V.open && !V.me) box.append(el("p", "satNote", t("closed")));
   // покерный турнир идёт: уровень, сколько осталось, твой стол
@@ -250,14 +311,14 @@ function draw() {
   const MEDAL = ["🥇", "🥈", "🥉"];
   if (prz) prz.forEach(p => pb.append(row((MEDAL[p.place - 1] || p.place + ".") + " " + p.name, fmt(p.amt) + " CROWN", p.me)));
   else if (tr.plan) {
-    pb.append(el("p", "satNote", X("Сейчас (" + Math.max(tr.n, 3) + " игроков, оплачивается " + tr.paid + " мест). Итог зависит от числа игроков, ребаев и аддонов.", "Now (" + Math.max(tr.n, 3) + " players, " + tr.paid + " places paid). The final table depends on players, rebuys and add-ons.")));
+    pb.append(el("p", "satNote", X("Сейчас (" + Math.max(tr.n, 3) + " игроков, оплачивается " + tr.paid + " " + plc(tr.paid) + "). Итог зависит от числа игроков, ребаев и аддонов.", "Now (" + Math.max(tr.n, 3) + " players, " + tr.paid + " places paid). The final table depends on players, rebuys and add-ons.")));
     tr.plan.forEach(p => pb.append(row((MEDAL[p.place - 1] || p.place + ".") + " " + p.place + (RU2 ? " место · " : " · ") + p.pct + "%", fmt(p.amt) + " CROWN")));
-    if (tr.paid > tr.plan.length) pb.append(el("p", "satNote", "… " + X("всего оплачивается " + tr.paid + " мест", tr.paid + " places paid in total")));
+    if (tr.paid > tr.plan.length) pb.append(el("p", "satNote", "… " + X("всего оплачивается " + tr.paid + " " + plc(tr.paid), tr.paid + " places paid in total")));
   } else tr.split.forEach((s, i) => pb.append(row(MEDAL[i] + " " + s + "%", fmt(Math.floor(tr.fund * s) / 100) + " CROWN")));
   box.append(pb);
   if (tr.cfg && tr.cfg.table && tr.status !== "done") {
     const tb = el("div", "satSec"); tb.append(el("h3", null, X("Сколько мест оплачивается", "Places paid by field size")));
-    tr.cfg.table.forEach(x => tb.append(row(x.n + " " + X("игроков", "players") + " → " + x.paid + " " + X("мест", "places"), x.pct.join(" / ") + "% …")));
+    tr.cfg.table.forEach(x => { const ex = x.pct.reduce((a, b) => a + b, 0), rd = x.pct.map(v => Math.round(v)), okI = Math.abs(rd.reduce((a, b) => a + b, 0) - ex) < 0.5, ps = (okI ? rd : x.pct.map(v => Math.round(v * 10) / 10)).join(" / ") + "%" + (x.paid > x.pct.length ? " \u2026" : ""), r = el("div", "satTRow"); r.append(el("b", null, x.n + " " + X("игроков", "players") + " \u2192 " + x.paid + " " + plc(x.paid)), el("small", null, ps)); tb.append(r); });
     box.append(tb);
   }
   // фишки у оставшихся и выбывшие — или список записавшихся до старта

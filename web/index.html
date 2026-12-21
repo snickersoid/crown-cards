@@ -8,6 +8,7 @@
   var q = new URLSearchParams(location.search), h = location.hash || '';
   var sp = q.get('tgWebAppStartParam') || '';
   if (!sp) { var m = /start_param%3D([^%&]+)/.exec(h) || /[#&]tgWebAppStartParam=([^&]+)/.exec(h); if (m) sp = decodeURIComponent(m[1]); }
+  if (/^sat$/i.test(sp)) { location.replace('/play/hall-k7r2xq9m/?sat=1' + h); return; }   // 20.12: ссылка турнира startapp=sat сразу ведёт на экран турнира
   if (!q.has('menu') && (!sp || /^r\d+$/i.test(sp))) location.replace('/play/hall-k7r2xq9m/' + h);   // приглашение r… засчитывает сам зал
 } catch (e) {} })();
 </script>
@@ -1996,7 +1997,7 @@ async function tcAddress() {
     ui.openModal().catch(() => end(''));
   });
 }
-let TOPUP = null;
+let TOPUP = null, TOPUP_FOR = '';   // TOPUP_FOR='sat': пришли из покерного турнира — вернём обратно, в комментарии перевода будет турнир
 async function topupMenu(need) {
   hideVeil(); $('coll').classList.add('hidden');
   veil('<h2>' + t('Пополнить баланс') + '</h2><p>' + t('Загружаем…') + '</p>');
@@ -2009,6 +2010,7 @@ async function topupMenu(need) {
   if (need && need >= inf.min && !sums.includes(need)) sums.unshift(need);
   veil('<h2>' + t('Пополнить баланс') + '</h2>'
     + '<p>' + t('Баланс') + ': <b>' + inf.balance + ' CROWN</b> · ' + t('курс: 1 GRAM = {r} CROWN', { r: Math.round(inf.rate) }) + '</p>'
+    + (TOPUP_FOR === 'sat' ? '<p>' + t('CROWN — игровая монета Crown Cards. Для покерного турнира 23.12 нужно 200 CROWN на вход (ещё по 200 на ребаи и аддон). Купите CROWN за GRAM, и вернитесь в турнир.') + '</p>' : '')
     + '<p>' + t('Сколько CROWN зачислить?') + '</p><div class="mgrid">'
     + sums.slice(0, 4).map((n) => '<button onclick="topupPay(' + n + ')">' + n + ' CROWN</button>').join('') + '</div>'
     + '<div class="row2" style="margin-top:8px"><button onclick="topupPay(0)">' + t('Другая сумма') + '</button>'
@@ -2035,7 +2037,7 @@ async function topupGo(n, pay) {
   if (!ui) return payFail(t('Кошелёк недоступен, обновите страницу'));
   const addr = await tcAddress();
   if (!addr) return topupMenu();
-  const q = await payApi('/api/crownpay/quote', { crown: n, pay, wallet: addr });
+  const q = await payApi('/api/crownpay/quote', { crown: n, pay, wallet: addr, purpose: TOPUP_FOR });
   if (q.err) return payFail(q.err);
   veil('<h2>' + t('Подтвердите перевод в кошельке') + '</h2><p>'
     + (pay === 'crown' ? q.crown + ' CROWN' : q.gram + ' GRAM') + ' → ' + q.crown + ' CROWN ' + t('на баланс') + '</p>'
@@ -2055,10 +2057,12 @@ async function topupGo(n, pay) {
     if (st && st.paid) {
       toast('+' + st.crown + ' CROWN ✅');
       return veil('<h2>' + t('Баланс пополнен') + '</h2><p>+' + st.crown + ' CROWN · ' + t('Баланс') + ': <b>' + st.balance + ' CROWN</b></p>'
-        + '<p style="margin:8px 0 0"><button class="primary" onclick="menu()">' + t('Готово') + '</button></p>');
+        + '<p style="margin:8px 0 0"><button class="primary" onclick="topupDone()">' + t('Готово') + '</button></p>');
     }
   }
 }
+function topupDone() { if (TOPUP_FOR === 'sat') location.replace('/play/hall-k7r2xq9m/?sat=1' + location.hash); else menu(); }
+window.topupDone = topupDone;
 window.topupMenu = topupMenu; window.topupPay = topupPay; window.topupGo = topupGo;
 
 // ── вывод CROWN на привязанный кошелёк (хаб CrownPay). Правила считает сервер, тут только показ ──
@@ -2625,7 +2629,7 @@ window.tutStart = tutStart; window.tutGo = tutGo; window.tutVoice = tutVoice; wi
 // 09.12: на iPhone Telegram помнит параметр запуска всю сессию — при входе со стола зала (?menu=…) его не трогаем, иначе приглашение r… снова уводит в зал
 const START = new URLSearchParams(location.search).has('menu') ? '' : ((tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '');
 // Меню зала со столами открывает окна лобби: /play/?menu=topup|wallet|profile|tasks|chest|season|deck|rules|crown|walkers (menu=1 — старое меню целиком).
-const MENU_OPEN = { topup: () => topupMenu(), wallet: () => walletMenu(), profile: () => profileOpen(), tasks: () => tasksOpen(),
+const MENU_OPEN = { topup: () => { const q = new URLSearchParams(location.search); TOPUP_FOR = q.get('for') || ''; topupMenu(Number(q.get('need')) || 0); }, wallet: () => walletMenu(), profile: () => profileOpen(), tasks: () => tasksOpen(),
   chest: () => collOpen(), season: () => seasonOpen(), deck: () => buildOpen(), rules: () => videoOpen(),
   crown: () => { side = 'crown'; menu2(); }, walkers: () => { side = 'walkers'; menu2(); },
   sat: () => api('/api/queue/check', null, true).then((j) => { if (j && j.id) enter(j); else location.replace('/play/hall-k7r2xq9m/?sat=1' + location.hash); }) };   // субботний турнир: своя партия или экран турнира в зале   // стол Турнира в зале: за кого играть
@@ -2644,6 +2648,9 @@ Promise.all([DICT_READY, loadPool()]).then(() => {
   } else if (/^HANDL?$/i.test(START)) {
     // Опыт «рука у края»: HAND — правый край, HANDL — левый. Выбор запоминается.
     setHand(/^HANDL$/i.test(START) ? 'left' : 'right');
+  } else if (/^sat$/i.test(START)) {
+    // ссылка анонса покерного турнира: t.me/CrownCards_game?startapp=sat
+    location.replace('/play/hall-k7r2xq9m/?sat=1' + location.hash);
   } else if (START && /^[A-Z0-9]{4}$/i.test(START)) {
     roomJoin(START.toUpperCase());
   } else if (MENU_OPEN[new URLSearchParams(location.search).get('menu')]) (function go() { if (busy) return setTimeout(go, 150); MENU_OPEN[new URLSearchParams(location.search).get('menu')](); })();   // окно сразу, без старого меню; ждём, пока игра закончит свои запросы
