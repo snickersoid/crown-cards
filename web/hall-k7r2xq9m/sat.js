@@ -119,10 +119,24 @@ new MutationObserver(() => {
 }).observe(document.getElementById("modes") || document.body, {childList: true});
 
 let lastJ = "";
+// 23.12: пересадили во время турнира, а страница стола выбросила в зал — сразу ведём за новый стол.
+// Если игрок вышел сам, его последний стол и есть нынешний — не трогаем.
+let followed = false;
+function followMoved(v) {
+  if (followed || !v || !Array.isArray(v.tiers)) return;
+  try {
+    const ref = new URL(document.referrer);
+    if (ref.origin !== location.origin || !ref.pathname.includes("/tavern")) return;
+    const from = (localStorage.getItem("cc_last_table") || "").toUpperCase();   // пусто — страница стола открыта до правки, ведём за стол один раз
+    const tr = v.tiers.find(x => x.myTable && x.status === "poker");
+    if (!tr || String(tr.myTable.code).toUpperCase() === from) return;
+    followed = true; localStorage.setItem("cc_last_table", String(tr.myTable.code).toUpperCase()); location.replace(TAVERN + "?online=poker&join=" + tr.myTable.code + HASH);
+  } catch (e) {}
+}
 async function refresh() {
   const v = await api("/"); if (!v || !v.ev) return;
   const j = JSON.stringify({...v, now: 0}), changed = j !== lastJ; lastJ = j;
-  V = v; V.skew = Date.now() - v.now;
+  V = v; followMoved(V); V.skew = Date.now() - v.now;
   if (!scr.hidden && changed) draw();   // перерисовка только при изменениях: не сбивать прокрутку и галочку
   drawPlaque();
 }
