@@ -54,3 +54,10 @@
 .satTRow b{display:block;font-weight:600;white-space:nowrap}
 .satTRow small{display:block;font-size:11px;color:#d9c08a;opacity:.85;margin-top:1px}
 @media(max-width:600px){.satHero{margin-top:38px}}
+
+/* 23.12: итоги турнира в зале */
+.satRes{max-width:720px;margin:4px auto 14px;display:flex;flex-direction:column;gap:8px;text-align:center}
+.satRes>h3{margin:0;font:700 24px/1.2 Georgia,"Times New Roman",serif;color:#f4d68a}
+.satResDay{margin:-4px 0 4px;color:#d9c08a;font-size:13px}
+.satResMine{margin:2px 0;font-weight:700;color:#f4d68a}
+.satRes .satSec{text-align:start}

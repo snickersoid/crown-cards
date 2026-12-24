@@ -3,9 +3,9 @@ import {chess} from "./chess.js?v=t6";
 import {checkers} from "./checkers.js?v=t6";
 import {durak} from "./durak.js?v=d2";
 import {domino} from "./domino.js?v=m5";
-import {poker} from "./poker.js?v=c12";
-import {poker2} from "./poker2.js?v=1212a";
-import {net} from "./net.js?v=c5";
+import {poker} from "./poker.js?v=c13";
+import {poker2} from "./poker2.js?v=1223a";
+import {net} from "./net.js?v=c6";
 import {psnd} from "./psnd.js?v=1";
 import {radio} from "../radio.js?v=r2";   // музыка Радиолы, общая с залом
 

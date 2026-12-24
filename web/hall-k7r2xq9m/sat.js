@@ -103,9 +103,11 @@ document.body.appendChild(scr);
 
 function hallOk() { const h = window.__hall, hall = document.getElementById("hall"); return h && !h.zoomed && !(hall && hall.classList.contains("menu")); }   // 12.12: плашка турнира на всех столах зала
 function drawPlaque() {
-  const show = V && !V.ev.none && (STAGE || (V.mode !== "off" && (V.open || V.me))) && hallOk() && scr.hidden;   // на стейдже плашку видят все
+  const res = V && V.ev.none && results();   // 23.12: турнир прошёл, следующего нет — плашка ведёт к итогам
+  const show = V && (!V.ev.none || res) && (STAGE || (V.mode !== "off" && (V.open || V.me || res))) && hallOk() && scr.hidden;   // на стейдже плашку видят все
   plaque.hidden = !show;
   if (!show) return;
+  if (res) { plaque.firstChild.textContent = "🏆 " + window.TourFx.t("resT"); plaque.lastChild.textContent = dayOf(res.id); plaque.classList.remove("hot"); return; }
   plaque.firstChild.textContent = "🏆 " + t(V.me ? "title" : "plaque");
   const ph = V.ev.phase;
   plaque.lastChild.textContent = ph === "run" ? t("live") : ph === "checkin" ? t("checkin") + " · " + t("in", {t: until(V.ev.checkTo - V.now)}) : dateMsk(V.ev.start) + " · " + t("in", {t: until(V.ev.start - V.now)});
@@ -117,6 +119,26 @@ new MutationObserver(() => {
   if (!box || !h || h.TABLES[h.idx].id !== "poker" || box.querySelector(".satBtn") || !V || (!STAGE && (V.mode === "off" || !(V.open || V.me)))) return;
   const b = el("button", "btn satBtn", "🏆 " + t("title")); b.onclick = () => { h.closeSheet(); open(); }; box.prepend(b);
 }).observe(document.getElementById("modes") || document.body, {childList: true});
+
+// 23.12: итоги последнего турнира — текущего (если уже окончен) или прошлого
+function results() {
+  if (!V || !window.TourFx) return null;
+  const pick = (ev, id) => { const tr = ev && ev.find((x) => x.status === "done" && x.prizes && x.prizes.length); return tr ? {id, tr} : null; };
+  return pick(V.tiers, V.ev.id) || (V.last ? pick(V.last.tiers, V.last.id) : null);
+}
+const dayOf = (id) => { try { return new Intl.DateTimeFormat(lang, {day: "numeric", month: "long", timeZone: "UTC"}).format(new Date(id + "T12:00:00Z")); } catch (e) { return id; } };
+function resultsBox(r, all) {
+  const F = window.TourFx, box = el("div", "satRes"), mine = r.tr.out.find((x) => x.me);
+  box.append(el("h3", null, F.t("resT")), el("p", "satResDay", dayOf(r.id) + (r.tr.n ? " · " + t("players") + ": " + r.tr.n : "")), F.podium(r.tr.prizes));
+  const you = F.t("you");
+  if (mine) box.append(el("p", "satResMine", mine.place === 1 ? F.t("winS") : you.charAt(0).toUpperCase() + you.slice(1) + " — " + F.t("place", {n: mine.place})));
+  if (all && r.tr.out.length > 3) {
+    const s = el("div", "satSec"); s.append(el("h3", null, F.t("all")));
+    r.tr.out.forEach((x) => { const pz = r.tr.prizes.find((p) => p.place === x.place); s.append(row(x.place + ". " + x.name, pz && pz.amt ? fmt(pz.amt) + " CROWN" : "", x.me)); });
+    box.append(s);
+  }
+  return box;
+}
 
 let lastJ = "";
 // 23.12: пересадили во время турнира, а страница стола выбросила в зал — сразу ведём за новый стол.
@@ -137,6 +159,7 @@ async function refresh() {
   const v = await api("/"); if (!v || !v.ev) return;
   const j = JSON.stringify({...v, now: 0}), changed = j !== lastJ; lastJ = j;
   V = v; followMoved(V); V.skew = Date.now() - v.now;
+  try { if (window.TourFx) window.TourFx.fromSat(V); } catch (e) {}   // 23.12: финальный стол, призы, вылет, победа (tour-fx.js)
   if (!scr.hidden && changed) draw();   // перерисовка только при изменениях: не сбивать прокрутку и галочку
   drawPlaque();
 }
@@ -203,6 +226,7 @@ function draw() {
     if (T0.n > T0.nPaid) hero.append(el("div", "satHeroSub", t("paidOf", {n: T0.nPaid})));
     scr.append(hero);
   } else scr.append(when);
+  const RES = results();
   // тест втроём (Олег 08.12): только для своих, бесплатно — сели, нажали «Начать», всех сажает за покерный стол
   if (V.test) {
     const T = V.test, tb = el("div", "satGame"), meIn = T.players.some(p => p.me);
@@ -222,6 +246,7 @@ function draw() {
       const rb = el("button", "btn", "Пересоздать тест"); rb.onclick = () => act("/test/reset", {}); tb.append(rb);
     } else if (T.status === "done") {
       tb.append(el("i", null, "Итог: " + T.out.slice(0, 3).map(o => o.place + ". " + o.name).join(" · ")));
+      if (window.TourFx && T.prizes && T.prizes.length) tb.append(window.TourFx.podium(T.prizes));
       const b = el("button", "btn satBig", "Новый тест"); b.onclick = () => { testWas = "reg"; act("/test/sit", {}); }; tb.append(b);
     }
     scr.append(tb);
@@ -250,6 +275,8 @@ function draw() {
     } else rb.append(el("i", null, X("Тест окончен. Всё списанное в тесте вернём на баланс. У тебя к возврату: ", "The test is over. Everything spent will be refunded. To be refunded to you: ") + fmt(R.held) + " CROWN"));
     scr.append(rb);
   }
+  const past = RES && !V.ev.none && RES.id !== V.ev.id;   // открыта запись на новый турнир: прошлые итоги ниже кнопок записи, не над ними
+  if (RES && !past) { const rb = resultsBox(RES, V.ev.none); scr.append(rb); if (V.ev.none) return; }   // следующего турнира нет — на экране только итоги и таблица мест
   // уровни
   const tabs = el("div", "satTabs");
   V.tiers.forEach((tr, i) => {
@@ -264,7 +291,7 @@ function draw() {
   tab = Math.min(tab, V.tiers.length - 1); if (tab < 0) tab = 0;
   const tr = V.tiers[tab], box = el("div", "satBox");
   scr.append(box);
-  const canReg = ph === "reg" || ph === "checkin";
+  const canReg = (ph === "reg" || ph === "checkin") && !V.ev.none;
   if (V.tiers.length === 1 && !heroOn) {
     const sm = el("div", "satGame"), g = tr.gtd || V.gtd || 0;
     sm.append(el("b", null, tr.fee + " CROWN · " + t("fund") + ": " + fmt(tr.fund) + " CROWN" + (g ? " (GTD " + fmt(g) + ")" : "")));
@@ -319,6 +346,7 @@ function draw() {
     const lb = el("button", "btn satBig", X("Лобби: ребай и аддон", "Lobby: rebuy, add-on")); lb.onclick = () => location.href = TAVERN + "mtt.html?tid=" + tr.fee + HASH; g.append(lb);
     box.append(g);
   } else if (tr.myPlace && V.me && V.me.fee === tr.fee) box.append(el("p", "satIn", t("sf", {n: tr.myPlace})));
+  if (past) box.append(resultsBox(RES, false));
   // призы
   const prz = tr.prizes && tr.prizes.length ? tr.prizes : null;
   const pb = el("div", "satSec"); pb.append(el("h3", null, t("prizes")));
@@ -357,7 +385,7 @@ function draw() {
   ["r1", "r2", "r3", "r4", "r5", "r6", "bronze"].forEach(k => rs.append(el("p", null, t(k, {date: dateMsk(V.ev.start), min: V.min, gtd: fmt(V.gtd)}))));
   box.append(rs);
   // итоги прошлой субботы
-  if (V.last && ph === "reg") {
+  if (V.last && ph === "reg" && !window.TourFx) {
     const s = el("div", "satSec"); s.append(el("h3", null, t("lastRes")));
     V.last.tiers.forEach(x => { if (x.prizes.length) x.prizes.forEach(p => s.append(row(x.fee + " · " + ["🥇", "🥈", "🥉"][p.place - 1] + " " + p.name, fmt(p.amt) + " CROWN", p.me))); });
     box.append(s);

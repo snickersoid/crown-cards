@@ -1,6 +1,6 @@
 // Покер: стол на 6 мест (ты снизу, остальные по кругу), карты, банк и кнопки хода.
 // Правила и чужие карты знает сервер — здесь только рисунок и отправка решений.
-import {net, nftText} from "./net.js?v=c5";
+import {net, nftText} from "./net.js?v=c6";
 import {toss, settle, buzz} from "./fx.js?v=2";
 import {forName, mine as myAvatar, src as avatarSrc, AVATARS} from "../avatar.js";   // аватарки на плашках
 import {evaluate, HANDS} from "./poker-rules.js";   // своя комбинация: подсветка карт (Дрон 08.12)

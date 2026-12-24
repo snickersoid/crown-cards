@@ -793,13 +793,44 @@ function tierView(ev, tr, uid) {
 export function view(uid) {
   uid = String(uid || '');
   const m = mode(), ev = cur(), T = times(ev.start), mine = tierOf(ev, uid);
-  const last = S().last && ev.phase === 'reg' && now() - S().last.start < 2 * 24 * 60 * MIN ? S().last : null;
+  const last = S().last && FEES.every((f) => S().last.tiers[f]) ? S().last : null;   // 23.12: итоги висят до окончания следующего турнира
   return { mode: m, open: allowed(uid), now: now(), ev: { id: ev.id, phase: phaseNow(ev), none: !scheduled(ev), ...T },
     min: cfg().minPlayers, fees: FEES, rake: RAKE_PCT, gtd: cfg().gtd, split: SPLIT, free: free(uid), tg: tgId(uid), rt: rtView(uid),
     me: mine ? { fee: mine.fee, here: mine.players[uid].here, paid: mine.players[uid].paid, pre: Boolean(mine.players[uid].pre), out: mine.players[uid].out || null } : null,
     tiers: FEES.map((f) => tierView(ev, ev.tiers[f], uid)),
     test: isAdmin(uid) ? tierView(ev, S().test || emptyTest(), uid) : null,
     last: last ? { id: last.id, tiers: FEES.map((f) => tierView(last, last.tiers[f], uid)) } : null };
+}
+// события турнира для экрана поздравлений (tour-fx.js), docs/tour-events.md. Это состояние, а не разовые сообщения: повторяется в каждом ответе.
+export function tourEvents(tr, uid, key) {
+  uid = String(uid || '');
+  const M = tr.mtt, done = tr.status === 'done';
+  const entries = M ? M.cnt.entries : Object.keys(tr.players).length;
+  const left = done ? 1 : M ? M.left : Object.keys(tr.alive || {}).length;
+  const late = done || !M || M.lateClosed;                          // пока открыта поздняя регистрация, поле и число призов ещё растут
+  const paid = mtt.paidPlaces(entries);
+  const tables = !done && H.poker ? H.poker.tourRooms(key).length : 0;
+  const final = done || Boolean(M && M.lateClosed && tables === 1 && left <= M.cfg.seats);
+  const itm = done || (late && left <= paid);
+  let place = null, provisional;
+  const out = tr.out.find((o) => o.uid === uid);
+  if (out) { place = out.place; if (!late) provisional = true; }
+  else if (M && M.pend.some((b) => b.uid === uid)) {                 // hand-for-hand: вылетел, место окончательно после остальных столов
+    place = M.left - M.pend.slice().sort((a, b) => a.start - b.start || a.r - b.r).findIndex((b) => b.uid === uid); provisional = true;
+  }
+  let plan = [];
+  try { plan = done ? (tr.prizes || []) : M ? mtt.prizePlan(tr) : []; } catch (e) {}
+  const prize = place == null ? null : (((done ? plan.find((p) => p.uid === uid) : plan.find((p) => p.place === place)) || {}).amt || 0);
+  const w = done ? (tr.prizes || []).find((p) => p.place === 1) : null;
+  const winner = w ? { name: (tr.players[w.uid] || {}).name || '', prize: w.amt, me: w.uid === uid } : null;
+  return { key, status: done ? 'done' : 'run', final, itm, paid, left, entries, place, prize, provisional, winner };
+}
+// стол уже расформирован или игрок выбыл: итог по турниру этого стола (в том числе уже завершённого)
+function tourAfter(uid, meta) {
+  const key = meta && meta.tid; if (!key) return null;
+  let tr = tierByTid(key);
+  if (!tr) { const last = S().last; if (last) for (const f of FEES) if (tid(last, f) === key) tr = last.tiers[f]; }
+  return tr ? { no: meta.no, ...tourEvents(tr, uid, key) } : null;
 }
 // за покерным столом турнира: уровень, блайнды, сколько осталось
 function tableView(r, uid) {
@@ -808,7 +839,7 @@ function tableView(r, uid) {
   const l = levelOf(tr);
   const LV = levelsOf(tr);
   const last = l >= LV.length - 1;
-  if (tr.mtt) { const li = mtt.levelInfo(tr); return { fee: tr.tid === 'rt' ? 'rt' : tr.fee, no: r.tour.no, level: li.n, sb: li.sb, bb: li.bb, ante: 0, next: li.next, nextSb: li.nextSb, nextBb: li.nextBb, nextAnte: li.nextAnte, left: tr.mtt.left, total: tr.total, tables: H.poker.tourRooms(r.tour.tid).length, mtt: mtt.tableInfo(tr, r, String(uid || '')) }; }
+  if (tr.mtt) { const li = mtt.levelInfo(tr); return { fee: tr.tid === 'rt' ? 'rt' : tr.fee, no: r.tour.no, level: li.n, sb: li.sb, bb: li.bb, ante: 0, next: li.next, nextSb: li.nextSb, nextBb: li.nextBb, nextAnte: li.nextAnte, total: tr.total, tables: H.poker.tourRooms(r.tour.tid).length, mtt: mtt.tableInfo(tr, r, String(uid || '')), ...tourEvents(tr, uid, r.tour.tid) }; }
   return { fee: tr.fee, no: r.tour.no, level: l + 1, sb: LV[l], bb: LV[l] * 2, ante: 0,
     next: !last ? Math.max(0, tr.startedAt + (l + 1) * (tr.levelMs || LEVEL_MS) - now()) : 0,
     nextSb: !last ? LV[l + 1] : undefined, nextBb: !last ? LV[l + 1] * 2 : undefined, nextAnte: !last ? 0 : undefined,   // следующий уровень (анте в структуре нет — 0)
@@ -831,7 +862,7 @@ export function init(h) {
     notify: (uid, key, v) => { if (!isBot(uid)) msg(uid, key, v, true); }, out: (uid, place) => { if (!isBot(uid)) msg(uid, 'out', { place }); }, finish: (tr) => finish(S().cur || { id: '' }, tr) });
   // «вас пересадили»: где игрок сидит сейчас (для автоперехода клиента после ответа 403 «не ваш стол»)
   const movedNow = (uid) => { for (const tr of trs()) { if (!(uid in tr.alive)) continue; for (const r of H.poker.tourRooms(tidOf(S().cur || { id: '' }, tr))) if (r.seats.some((p) => p && p.id === uid)) return { code: r.code, no: r.tour.no }; } return null; };
-  H.poker.tourHooks({ beforeHand, view: tableView, bustMsg, moved: movedNow, awayMs: H.awayMs });
+  H.poker.tourHooks({ beforeHand, view: tableView, bustMsg, moved: movedNow, after: tourAfter, awayMs: H.awayMs });
   if (!H.manual) setInterval(() => { try { step(); } catch (e) { console.error('[суббота]', e.message); } }, 5000).unref();
 }
 export function api({ who }) {
