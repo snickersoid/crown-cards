@@ -4,6 +4,7 @@
 // Стол людей — на Голд, бесплатную валюту таверны (tavern-gold.mjs): за стол берут Голд со своего
 // счёта, итог раздачи уходит на счёт. К CROWN, кошелькам и общей базе (data/) модуль не подключён.
 import express from 'express';
+import {appendFile, mkdir} from 'fs/promises';
 import {newDeck, shuffle, evaluate, HANDS, botDecide} from './web/tavern-po4zvhf6/poker-rules.js';
 import * as gold from './tavern-gold.mjs';
 import * as crown from './crownpoker.mjs';   // столы на CROWN (07.12)
@@ -12,6 +13,26 @@ import { badge as cardBadge } from './cardnft.mjs';     // значок держ
 // субботний покерный турнир (saturday.mjs, 08.12): столы турнира — обычные столы на турнирных фишках, r.tour
 let TH = null, NOW = () => Date.now();
 export function tourHooks(h) { TH = h; }
+// Журнал раздач (23.12): logs/hands-ГГГГ-ММ-ДД.jsonl, одна строка на раздачу, только после её конца. Пишется вдогонку, ошибка записи игру не трогает.
+// Карты всех игроков внутри — файл лежит вне web/ и наружу не отдаётся.
+let HANDLOG = new URL('./logs/', import.meta.url), handQ = Promise.resolve();
+export function setHandLog(dir) { HANDLOG = dir; }
+export const handLogDone = () => handQ;
+function handLog(r, h) {
+  try {
+    if (!HANDLOG || h.logged) return;
+    h.logged = true;
+    const at = new Date(NOW()).toISOString(), dir = HANDLOG;
+    const line = JSON.stringify({
+      at, tour: r.tour ? r.tour.tid : undefined, table: r.tour ? r.tour.no : undefined, room: r.code, hand: h.n,
+      money: r.tour ? 'tour' : r.crown ? 'crown' : r.gold ? 'gold' : 'chips', sb: r.sb, bb: r.bb, ante: r.ante || 0, button: h.dealer,
+      seats: h.s.map((p, i) => (p ? { seat: i, id: p.id, name: p.name, before: h.start0 ? h.start0[i] : null, after: r.seats[i] && r.seats[i].id === p.id ? r.seats[i].stack : null, cards: ((h.dealt && h.dealt[i]) || []).map(c => c.id), folded: p.folded || undefined, left: p.left || undefined } : null)).filter(Boolean),
+      actions: h.acts.map(a => ({ n: a.n, seat: a.seat, street: a.street, act: a.act, amt: a.amt, to: a.bet, allin: a.allin })),
+      board: h.board.map(c => c.id), pots: h.result.pots, winners: h.result.winners, uncalled: h.result.uncalled || undefined, uncontested: h.result.uncontested || undefined,
+    }) + '\n';
+    handQ = handQ.then(() => mkdir(dir, { recursive: true })).then(() => appendFile(new URL('hands-' + at.slice(0, 10) + '.jsonl', dir), line, { mode: 0o600 })).catch(e => { console.error('[журнал раздач]', e.message); });
+  } catch (e) { console.error('[журнал раздач]', e.message); }
+}
 export function setClock(f) { NOW = f; }   // аватарки игроков (07.12)
 
 const SEATS = 6;
@@ -28,6 +49,12 @@ const WAIT_TTL = 30 * 60e3;              // пустой стол ждёт иг�
 const IDLE_TTL = 15 * 60e3;              // начатый стол, где все отошли, закрывается через 15 минут
 const LONE_TTL = 2 * 60e3;               // человек закрыл игру и не вернулся: стол, где он один (остальные боты) или все ещё ждут, закрывается через 2 минуты (Дрон 08.12)
 const BOT_MS = [700, 1800];              // бот думает от и до
+// паузы вскрытия считает сервер (23.12): у всех игроков одинаково, следующая раздача не начинается раньше. Значение — сколько ждать ПЕРЕД шагом.
+const PACE0 = { flop: 1400, turn: 1300, river: 1900, show: 1400 };
+let PACE = PACE0;
+export function setPace(p) { PACE = p === 0 || p === null ? null : { ...PACE0, ...(p || {}) }; }   // 0 — без пауз (юнит-тесты движка)
+const RABBIT_MS = 4500;                  // открыли «что было бы дальше» или свои карты — итог держим ещё столько, но не дольше RESULT_MAX
+const RESULT_MAX = 14000;
 const ABC = 'ACDEFGHJKLMNPQRTUVWXY3479'; // без похожих знаков: код набирают руками
 const BOT_NAMES = ['Кузнец', 'Трактирщик', 'Стражник', 'Мельник', 'Гончар', 'Писарь'];
 const SUIT = {h: '♥', d: '♦', s: '♠', c: '♣'};
@@ -37,6 +64,7 @@ const codeOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slic
 const card = c => (FACE[c.rank] || c.rank) + SUIT[c.suit];
 
 const rooms = new Map();                 // код → стол
+const closed = new Map();                // код расформированного стола турнира → {tour, at}: чтобы отдать moved и итог, а не «стол закрылся»
 let DECK = null;                         // тесты: подмена колоды (функция, возвращающая массив карт; сдают с конца)
 export function setDeck(f) { DECK = f; }
 const TIMEOUTS_TO_SIT = 2;               // два таймаута подряд — игрок «отсиживается» (sitting out), вернуться: /sitin, /join или любой ход
@@ -70,8 +98,13 @@ function pay(r, h, i, amt) {
   if (!s.stack) p.allIn = true;
   return real;
 }
+// TDA 2026, правило 49 / Robert's Rules, NL п.3: тому, кто уже ходил на этой улице (в том числе чекнул), торговля открывается заново,
+// только если к его ходу перед ним не меньше полной ставки / полного повышения (сумма нескольких коротких олл-инов считается).
+const shortOnly = (h, p) => p.actedAt != null && h.need > p.actedAt && h.need - p.actedAt < h.minRaise;
+// есть ли кому отвечать на повышение: хоть один соперник в раздаче не в ва-банке и с фишками сверх текущей ставки
+const responders = (r, h, i) => h.s.some((o, k) => k !== i && o && !o.folded && !o.allIn && r.seats[k] && r.seats[k].stack + o.bet > h.need);
 function setTurn(r, h, i) {
-  h.toAct = i;
+  h.toAct = i; h.turnNo = (h.turnNo || 0) + 1;
   const T = (r.tour && r.tour.fast) || {};   // тестовый турнир: свои короткие таймеры (09.12), у обычных турниров T пустой
   const bm = T.botMs || BOT_MS, seat = r.seats[i];
   const quick = !seat.bot && (seat.sit || (r.tour && seat.away));          // отошёл / отсиживается: решаем за него быстро
@@ -111,6 +144,43 @@ function returnUncalled(r, h) {
 }
 
 // ставки на улице закрылись: открываем следующую или вскрываемся
+function dealStreet(r, h) {
+  h.street = STREETS[STREETS.indexOf(h.street) + 1];
+  h.deck.pop();                                                              // сжигаем карту, как в обычных румах
+  if (h.street === 'flop') h.board.push(h.deck.pop(), h.deck.pop(), h.deck.pop());
+  else h.board.push(h.deck.pop());
+  evt(r, h, h.street, -1);
+  log(h, (h.street === 'flop' ? 'Флоп: ' : h.street === 'turn' ? 'Тёрн: ' : 'Ривер: ') + h.board.map(card).join(' '));
+}
+// ── вскрытие по шагам (олл-ин до ривера и обычное вскрытие): карты игроков → флоп → тёрн → ривер → победитель ──
+function startRunout(r) {
+  const h = r.hand;
+  if (!PACE) { while (h.street !== 'river') dealStreet(r, h); return showdown(r); }
+  h.toAct = -1; h.runout = true;
+  const live = inHand(h), allIn = live.some(i => h.s[i].allIn);
+  // при обычном вскрытии открываем только тех, кто всё равно покажет карты (проигравший без ва-банка может не показывать)
+  h.open = allIn ? live : judge(h).shown;
+  for (const p of h.s) if (p) p.acted = false;
+  evt(r, h, 'show', -1);
+  if (allIn) log(h, 'Ва-банк, карты на стол: ' + live.map(i => name(r, i) + ' ' + h.s[i].cards.map(card).join(' ')).join(', '));
+  h.deadline = NOW() + (h.street === 'river' ? PACE.show : PACE[STREETS[STREETS.indexOf(h.street) + 1]]) + 400;   // +400: чужие клиенты узнают о вскрытии с опросом, до 1 с позже
+}
+function runStep(r) {
+  const h = r.hand;
+  if (!h || !h.runout || h.result) return;
+  if (h.street === 'river') return showdown(r);
+  for (const p of h.s) if (p) p.bet = 0;
+  h.need = 0;
+  dealStreet(r, h);
+  h.deadline = NOW() + (h.street === 'river' ? (PACE ? PACE.show : 0) : PACE ? PACE[STREETS[STREETS.indexOf(h.street) + 1]] : 0);
+}
+function finishRunout(r) { for (let k = 0; k < 6 && r.hand && r.hand.runout && !r.hand.result; k++) runStep(r); }
+// чем закончилась бы доска: остаток той же колоды, в том же порядке, что при обычной сдаче. Колоду не меняет и только после итога раздачи.
+function restOfBoard(h) {
+  const deck = h.deck.slice(), out = [];
+  for (let n = h.board.length; n < 5;) { deck.pop(); const k = n === 0 ? 3 : 1; for (let j = 0; j < k; j++) out.push(deck.pop().id); n += k; }
+  return out;
+}
 function endOfBetting(r) {
   const h = r.hand;
   returnUncalled(r, h);
@@ -118,18 +188,10 @@ function endOfBetting(r) {
   if (live.length === 1) return winUncontested(r, live[0]);
   const actors = live.filter(i => !h.s[i].allIn);
   const next = STREETS[STREETS.indexOf(h.street) + 1];
-  if (!next) return showdown(r);
-  for (const p of h.s) if (p) { p.bet = 0; p.acted = false; p.noRaise = false; }
+  if (!next || actors.length < 2) return startRunout(r);      // торговаться некому или негде: вскрытие по шагам
+  for (const p of h.s) if (p) { p.bet = 0; p.acted = false; p.noRaise = false; p.actedAt = null; }
   h.need = 0; h.minRaise = r.bb; h.fullNeed = 0; h.toAct = -1;
-  do {
-    h.street = STREETS[STREETS.indexOf(h.street) + 1];
-    h.deck.pop();                                                            // сжигаем карту, как в обычных румах
-    if (h.street === 'flop') h.board.push(h.deck.pop(), h.deck.pop(), h.deck.pop());
-    else if (h.street) h.board.push(h.deck.pop());
-    if (h.street) evt(r, h, h.street, -1);
-    if (h.street) log(h, (h.street === 'flop' ? 'Флоп: ' : h.street === 'turn' ? 'Тёрн: ' : 'Ривер: ') + h.board.map(card).join(' '));
-  } while (h.street !== 'river' && actors.length < 2);      // все в ва-банке — карту просто открываем
-  if (h.street === 'river' && actors.length < 2) return showdown(r);
+  dealStreet(r, h);
   h.aggr = -1;                                             // торговля на новой улице: «последний агрессор» отсчитываем заново
   let first = -1;
   const N = h.s.length;
@@ -164,22 +226,18 @@ function act(r, i, a) {
     if (kind === 'bet' && call > 0) return 'Ставка уже есть: ответьте или поднимите';
     if (kind === 'raise' && call <= 0) kind = 'bet';
     if (max <= 0) return 'Поднять больше нельзя';
-    if (p.noRaise && type !== 'allin') return 'Торговля не открыта заново: неполный олл-ин не даёт права поднимать. Ответьте или сбросьте';
-    if (p.noRaise) return 'Торговля не открыта заново: можно только ответить или сбросить';
+    if (p.noRaise) return 'Торговля не открыта заново (неполный олл-ин): можно только ответить или сбросить';
+    if (!responders(r, h, i)) return 'Отвечать на повышение некому: ответьте или сбросьте';
     if (x < Math.min(h.minRaise, max) || x > max) return 'Неверная сумма';
     const was = h.need, full = x >= h.minRaise;
     pay(r, h, i, call + x);
     h.need = p.bet; p.acted = true; h.aggr = i;
-    if (full || h.need - h.fullNeed >= h.minRaise) {          // полное повышение (или несколько коротких, вместе дающие полное): торговля открывается заново
-      if (full) h.minRaise = x;
-      h.fullNeed = h.need;
-      for (const o of h.s) if (o && o !== p) { if (!o.folded && !o.allIn) o.acted = false; o.noRaise = false; }
-    } else {                                                             // неполный олл-ин: тем, кто уже ходил, поднимать нельзя, только ответить
-      if (was > 0) for (const o of h.s) if (o && o !== p && !o.folded && !o.allIn && o.acted) o.noRaise = true;   // кто просто проверил до ставки, может поднимать
-    }
+    if (full) h.minRaise = x;                                 // минимальный следующий рейз — всегда последняя ПОЛНАЯ ставка или повышение
     log(h, name(r, i) + (p.allIn ? ' ва-банк ' + p.bet : kind === 'bet' ? ' ставит ' + p.bet : ' поднял до ' + p.bet));
     note(r, h, i, kind, call + x, { to: p.bet, raiseBy: h.need - was, full: full || undefined });
   } else return 'Неизвестное действие';
+  if (kind !== 'fold') p.actedAt = h.need;                       // до какой ставки игрок уже «доходил» на этой улице
+  for (const o of h.s) if (o) o.noRaise = !o.folded && !o.allIn && shortOnly(h, o);
   if (r.seats[i]) { r.seats[i].tmo = 0; r.seats[i].sit = false; }
   advance(r, i);
   return '';
@@ -208,10 +266,11 @@ function startHand(r) {
   r.dealer = dealer;
   const deck = DECK ? DECK().slice() : shuffle(newDeck());
   const h = r.hand = { n: r.n, deck, board: [], street: 'preflop', dealer, sb: sbI, bb: bbI, pot: 0, need: r.bb, minRaise: r.bb, fullNeed: r.bb, aggr: -1, toAct: -1, deadline: 0, endAt: 0, result: null, log: [], acts: [],
-    s: r.seats.map((p, i) => (p && live.includes(i) ? { id: p.id, name: p.name, cards: null, bet: 0, total: 0, folded: false, allIn: false, acted: false, noRaise: false } : null)) };
+    s: r.seats.map((p, i) => (p && live.includes(i) ? { id: p.id, name: p.name, cards: null, bet: 0, total: 0, folded: false, allIn: false, acted: false, noRaise: false, actedAt: null } : null)) };
   for (let k = 0; k < 2; k++) for (const i of order) { const p = h.s[i]; p.cards = p.cards || []; p.cards.push(deck.pop()); }   // по кругу, по одной карте, начиная с малого блайнда
   const refilled = [];
   if (r.gold) for (const i of live) { if (topUp(r, i)) refilled.push(name(r, i)); h.s[i].start = r.seats[i].stack; }   // Голд: докладываем со счёта и запоминаем, с чем сел
+  h.dealt = h.s.map(p => (p ? p.cards.slice() : null));
   h.start0 = r.seats.map(p => (p ? p.stack : null)); evt(r, h, 'deal', -1);
   if (r.ante > 0) for (const i of live) { const real = Math.min(r.ante, r.seats[i].stack), p = h.s[i]; r.seats[i].stack -= real; p.total += real; h.pot += real; if (!r.seats[i].stack) p.allIn = true; }   // анте: «мёртвые» деньги в банк, не ставка
   for (const i of live) { const q = r.seats[i]; if (q.joinBB) { q.joinBB = false; if (i !== bbI) { const real = Math.min(r.bb, q.stack), p = h.s[i]; q.stack -= real; p.total += real; h.pot += real; if (!q.stack) p.allIn = true; log(h, q.name + ' подсел и ставит большой блайнд ' + real); } } }   // подсел за идущий стол: со следующей раздачи ставит BB («мёртвый», если не на большом блайнде)
@@ -249,7 +308,7 @@ function potsOf(h) {
   for (const L of [...new Set(h.s.filter(Boolean).map(p => p.total).filter(x => x > 0))].sort((a, b) => a-b)) {
     let amt = 0;
     for (const p of h.s) if (p) amt += Math.max(0, Math.min(p.total, L) - prev);
-    const eligible = live.filter(i => h.s[i].total >= L), last = out[out.length-1];
+    const eligible = live.filter(i => h.s[i].total >= L || !h.s[i].allIn), last = out[out.length-1];
     if (last && last.eligible.length === eligible.length) last.amt += amt;
     else if (!eligible.length && last) last.amt += amt;                      // деньги ушедшего из-за стола сверх всех живых — к последнему банку
     else out.push({ amt, eligible });
@@ -268,32 +327,43 @@ function showOrder(h, live) {
   return out;
 }
 const potName = k => (k === 0 ? 'Основной банк' : 'Сайд-пот ' + k);
-function showdown(r) {
-  const h = r.hand, live = inHand(h), ev = {};
-  returnUncalled(r, h);
+// кто что выигрывает и кто показывает карты; ничего не платит и не меняет (зовётся и перед паузой, и при расчёте)
+function judge(h) {
+  const live = inHand(h), ev = {};
   for (const i of live) ev[i] = evaluate(h.s[i].cards.concat(h.board));
-  const pots = [], won = {};
-  potsOf(h).filter(pot => pot.eligible.length).forEach((pot, k) => {
+  const pots = potsOf(h).filter(pot => pot.eligible.length).map(pot => {
     const best = Math.max(...pot.eligible.map(i => ev[i].score)), ws = pot.eligible.filter(i => ev[i].score === best);
-    const share = Math.floor(pot.amt / ws.length); let rest = pot.amt - share * ws.length;
     ws.sort((a, b) => ((a - h.dealer - 1 + h.s.length) % h.s.length) - ((b - h.dealer - 1 + h.s.length) % h.s.length));   // лишняя фишка — первому слева от кнопки, кнопке — в последнюю очередь
-    const wins = [];
-    for (const i of ws) { const amt = award(r, i, share + (rest-- > 0 ? 1 : 0)); wins.push({ seat: i, amt }); won[i] = (won[i] || 0) + amt; }
-    pots.push({ name: potName(k), amt: pot.amt, eligible: pot.eligible, winners: wins, hand: handName(ev[ws[0]]), best: ev[ws[0]].hand.map(c => c.id) });
+    return { amt: pot.amt, eligible: pot.eligible, ws };
   });
+  const winSet = new Set(pots.flatMap(p => p.ws));
   // порядок показа; проигравший без ва-банка может не показывать (muck), если слабее уже показавших
-  const anyAllIn = live.some(i => h.s[i].allIn), order = showOrder(h, live), shown = [], muck = []; let top = -1;
-  for (const i of order) {
-    if (ev[i].score < top && !anyAllIn && !won[i]) { muck.push(i); continue; }
-    top = Math.max(top, ev[i].score);
-    shown.push({ seat: i, cards: h.s[i].cards.map(c => c.id), name: handName(ev[i]), cat: ev[i].cat, best: ev[i].hand.map(c => c.id), win: Boolean(won[i]) });
+  const anyAllIn = live.some(i => h.s[i].allIn), shown = [], muck = []; let top = -1;
+  for (const i of showOrder(h, live)) {
+    if (ev[i].score < top && !anyAllIn && !winSet.has(i)) { muck.push(i); continue; }
+    top = Math.max(top, ev[i].score); shown.push(i);
   }
+  return { ev, pots, shown, muck };
+}
+function showdown(r) {
+  const h = r.hand;
+  returnUncalled(r, h);
+  const j = judge(h), ev = j.ev, pots = [], won = {};
+  j.pots.forEach((pot, k) => {
+    const share = Math.floor(pot.amt / pot.ws.length); let rest = pot.amt - share * pot.ws.length;
+    const wins = [];
+    for (const i of pot.ws) { const amt = award(r, i, share + (rest-- > 0 ? 1 : 0)); wins.push({ seat: i, amt }); won[i] = (won[i] || 0) + amt; }
+    pots.push({ name: potName(k), amt: pot.amt, eligible: pot.eligible, winners: wins, hand: handName(ev[pot.ws[0]]), best: ev[pot.ws[0]].hand.map(c => c.id) });
+  });
+  const shown = j.shown.map(i => ({ seat: i, cards: h.s[i].cards.map(c => c.id), name: handName(ev[i]), cat: ev[i].cat, best: ev[i].hand.map(c => c.id), win: Boolean(won[i]) }));
   const winners = Object.keys(won).map(Number).map(i => ({ seat: i, amt: won[i] }));
-  h.result = { winners, pots, shown, muck, board: h.board.map(c => c.id), uncalled: h.uncalled, order: shown.map(x => x.seat) };
+  h.result = { winners, pots, shown, muck: j.muck, board: h.board.map(c => c.id), uncalled: h.uncalled, order: shown.map(x => x.seat) };
+  h.runout = false;
   r.last = h; evt(r, h, 'win', winners.length ? winners[0].seat : -1);
-  h.pot = 0; h.toAct = -1; h.endAt = NOW() + ((r.tour && r.tour.fast && r.tour.fast.showMs) || SHOW_MS);            // банк роздан, на столе его больше нет
+  h.pot = 0; h.toAct = -1; h.resAt = NOW(); h.endAt = NOW() + ((r.tour && r.tour.fast && r.tour.fast.showMs) || SHOW_MS);            // банк роздан, на столе его больше нет
   log(h, 'Вскрытие: ' + shown.map(x => name(r, x.seat) + ' — ' + x.name).join(', ') + '. ' + winners.map(w => name(r, w.seat) + ' забирает ' + w.amt).join(', '));
   for (let i = 0; i < r.seats.length; i++) settle(r, h, i);
+  handLog(r, h);
 }
 function winUncontested(r, i) {
   const h = r.hand;
@@ -302,9 +372,10 @@ function winUncontested(r, i) {
   h.pot = 0;
   h.result = { winners: [{ seat: i, amt }], pots: [{ name: potName(0), amt: gross, eligible: [i], winners: [{ seat: i, amt }] }], shown: [], muck: [], board: h.board.map(c => c.id), uncalled: h.uncalled, uncontested: true, order: [] };
   r.last = h; evt(r, h, 'win', i);
-  h.toAct = -1; h.endAt = NOW() + ((r.tour && r.tour.fast && r.tour.fast.showMs) ? Math.round(r.tour.fast.showMs * 0.6) : 4000);
+  h.toAct = -1; h.runout = false; h.resAt = NOW(); h.endAt = NOW() + ((r.tour && r.tour.fast && r.tour.fast.showMs) ? Math.round(r.tour.fast.showMs * 0.6) : 4000);
   log(h, name(r, i) + ' забирает ' + amt + ' без вскрытия');
   for (let k = 0; k < r.seats.length; k++) settle(r, h, k);
+  handLog(r, h);
 }
 // ход бота: решает по своим картам, столу и ставкам — то же, что видит человек за этим местом
 function botTurn(r) {
@@ -376,6 +447,7 @@ function addBots(r, count) {
 }
 function begin(r) { r.started = true; startHand(r); }
 function leave(r, i) {
+  if (r.hand && r.hand.runout) finishRunout(r);             // идёт вскрытие по шагам: сначала доигрываем и платим, потом выпускаем
   const h = r.hand, wasTurn = Boolean(h) && h.toAct === i;
   settle(r, h, i);                                          // Голд: ушедшего рассчитываем по тому, что лежит за столом
   if (r.crown && r.seats[i] && !r.seats[i].bot) crown.stand(r.seats[i].id, r.seats[i].stack);   // CROWN: остаток стека — на баланс
@@ -389,6 +461,9 @@ function leave(r, i) {
   else if (!h.result && inHand(h).length === 1) winUncontested(r, inHand(h)[0]);
   r.rev++;
 }
+
+// итог на экране: дать прочитать только что открытое, но не держать стол дольше RESULT_MAX
+function hold(h) { if (h.result && h.resAt != null && h.endAt > NOW()) h.endAt = Math.max(h.endAt, Math.min(h.resAt + RESULT_MAX, NOW() + RABBIT_MS)); }
 
 // «фишки закончились»: что предложить игроку (сумма и из какого баланса)
 function brokeOf(r, uid, p) {
@@ -407,7 +482,9 @@ function view(r, u) {
   const stack = mine ? r.seats[me].stack : 0;
   const need = mine ? Math.max(0, h.need - mine.bet) : 0, room = mine ? Math.max(0, stack - need) : 0;   // на сколько можно поднять сверх уравнивания
   const myTurn = Boolean(mine) && !h.result && h.toAct === me;
-  const canRaise = room > 0 && !(mine && mine.noRaise);
+  // почему рейз закрыт: неполный олл-ин перед уже ходившим, либо отвечать на повышение некому
+  const why = !mine || h.result || h.runout || mine.folded || mine.allIn || room <= 0 ? undefined : mine.noRaise ? 'short' : !responders(r, h, me) ? 'nobody' : undefined;
+  const canRaise = room > 0 && !why;
   const minAmt = canRaise ? Math.min(h.minRaise || 0, room) : 0, maxAmt = canRaise ? room : 0;
   const base = mine ? mine.bet + need : 0, minTo = base + minAmt, maxTo = mine ? mine.bet + stack : 0;
   let presets;                                              // кнопки ставки: доля банка (банк после ответа), всё в «до какой суммы довести»
@@ -420,7 +497,7 @@ function view(r, u) {
     presets.push({ key: 'allin', to: maxTo, amt: maxTo - base });
   }
   let best;                                                 // моя лучшая комбинация (только мне)
-  if (mine && !mine.folded && mine.cards && mine.cards.length === 2 && h.board.length >= 3) {
+  if (mine && mine.cards && mine.cards.length === 2 && h.board.length >= 3) {       // и после сброса: видит только сам игрок
     const ev = evaluate(mine.cards.concat(h.board));
     best = { name: handName(ev), cat: ev.cat, cards: ev.hand.map(c => c.id) };
   }
@@ -436,12 +513,15 @@ function view(r, u) {
     broke: me >= 0 && r.seats[me].broke ? brokeOf(r, u.id, r.seats[me]) : undefined,
     seats: r.seats.map((p, i) => {
       if (!p) return null;
-      const s = hs(h, i, p.id), part = s && h.reveal && h.reveal[i], show = s && (i === me || (h.result && h.result.shown.some(x => x.seat === i)));   // чужие закрытые карты не уходят никогда: только свои и вскрытые
+      const s = hs(h, i, p.id), part = s && h.reveal && h.reveal[i], show = s && (i === me || (h.result && h.result.shown.some(x => x.seat === i)) || (h.runout && h.open && h.open.includes(i) && !s.folded));   // чужие закрытые карты не уходят никогда: только свои и вскрытые
       return { name: p.name, av: p.bot ? undefined : avatarOf(p.id), nft: p.bot ? undefined : cardBadge(p.id) || undefined, bot: p.bot, stack: p.stack, away: p.away || undefined, sit: p.sit || undefined, bet: s ? s.bet : 0,
         folded: s && s.folded || undefined, allin: s && s.allIn || undefined, skip: !s || undefined,
+        shows: s && i === me && ((h.reveal && h.reveal[i] && h.reveal[i].length) || (h.result && h.result.shown.some(x => x.seat === i))) ? true : undefined,   // мои карты уже видны всем
         dealer: Boolean(h) && h.dealer === i || undefined, pos: s ? posOf(i) : undefined, last: s && !h.result ? lastAct(i) : undefined, cards: show ? s.cards.map(c => c.id) : part ? s.cards.map((c, k) => (part.includes(k) ? c.id : null)) : undefined };
     }),
-    hand: h ? { street: h.street, board: h.board.map(c => c.id), pot: h.pot, toAct: h.toAct, left: Math.max(0, h.deadline - now),
+    hand: h ? { id: h.n, turnNo: h.turnNo || 0, runout: h.runout || undefined, why: myTurn || why === 'short' ? why : undefined,
+      rabbit: h.result && h.rabbit ? h.rabbit : undefined, canRabbit: h.result && h.board.length < 5 && !h.rabbit && me >= 0 && h.s[me] && h.s[me].id === u.id && !h.s[me].left ? true : undefined,
+      street: h.street, board: h.board.map(c => c.id), pot: h.pot, toAct: h.toAct, left: Math.max(0, h.deadline - now),
       need, min: minAmt, max: maxAmt, log: h.log.slice(-4), result: h.result,
       next: h.result ? Math.max(0, h.endAt - now) : 0,
       // для клиента (docs/poker-api.md)
@@ -460,7 +540,8 @@ export function tick() {
     for (const p of r.seats) if (p && !p.bot) p.away = now - p.at > AWAY_MS;
     if (r.tour) {                                            // стол турнира не закрывается, пока идёт турнир
       const h = r.hand;
-      if (h && h.toAct >= 0 && now >= h.deadline) { if (r.seats[h.toAct] && r.seats[h.toAct].bot) botTurn(r); else timeout(r); r.rev++; }
+      if (h && h.runout && !h.result) { if (now >= h.deadline) { runStep(r); r.rev++; } }
+      else if (h && h.toAct >= 0 && now >= h.deadline) { if (r.seats[h.toAct] && r.seats[h.toAct].bot) botTurn(r); else timeout(r); r.rev++; }
       else if (!h || (h.result && now >= h.endAt)) startHand(r);
       continue;
     }
@@ -473,7 +554,8 @@ export function tick() {
     for (let i = 0; i < r.seats.length && r.started; i++) { const p = r.seats[i]; if (p && !p.bot && now - p.at > STAND_MS) { leave(r, i); if (!rooms.has(code)) { gone = true; break; } } }   // не отмечался 75 с: встаёт сам (в турнир не заходит — там r.tour отдельная ветка)
     if (gone) continue;
     const h = r.hand;
-    if (h && h.toAct >= 0 && now >= h.deadline) { if (r.seats[h.toAct].bot) botTurn(r); else timeout(r); r.rev++; }
+    if (h && h.runout && !h.result) { if (now >= h.deadline) { runStep(r); r.rev++; } }
+    else if (h && h.toAct >= 0 && now >= h.deadline) { if (r.seats[h.toAct].bot) botTurn(r); else timeout(r); r.rev++; }
     else if (h && h.result && now >= h.endAt) startHand(r);
   }
 }
@@ -509,7 +591,8 @@ export function pokerApi({ who, taken, touch }) {
   const table = (req, res, u) => {
     const r = mine(req); if (!r) return null;
     const i = r.seats.findIndex(s => s && s.id === u.id);
-    if (i < 0) { res.status(403).json({ error: (r.tour && TH && TH.bustMsg(u.id)) || 'Это не ваш стол', moved: (r.tour && TH && TH.moved && TH.moved(u.id)) || undefined }); return null; }
+    if (i < 0) { res.status(403).json({ error: (r.tour && TH && TH.bustMsg(u.id)) || 'Это не ваш стол', moved: (r.tour && TH && TH.moved && TH.moved(u.id)) || undefined,
+      tour: (r.tour && TH && TH.after && TH.after(u.id, r.tour)) || undefined }); return null; }
     r.seats[i].at = NOW(); r.seats[i].away = false;
     return { r, i };
   };
@@ -526,8 +609,18 @@ export function pokerApi({ who, taken, touch }) {
     res.json({ code: r.code, game: 'poker', open: r.open });
   });
 
+  // расформированный стол турнира (23.12): не «стол закрылся» и зал, а сразу moved — игрок идёт за новый стол.
+  // 403 + moved ловит mtt-follow.js; без moved (турнир окончен, игрок выбыл) — 404. В обоих случаях tour с местом и призом.
+  const gone = (req, res, next, code) => {
+    const g = closed.get(code); if (!g) return next();
+    const u = me(req, res); if (!u) return;
+    if (!hit('poll' + u.id, 400)) return tooFast(res);
+    const moved = (TH && TH.moved && TH.moved(u.id)) || undefined;
+    res.status(moved ? 403 : 404).json({ error: (TH && TH.bustMsg(u.id)) || 'Стол расформирован', moved, tour: (TH && TH.after && TH.after(u.id, g.tour)) || undefined });
+  };
+
   R.post('/join', (req, res, next) => {
-    const r = rooms.get(codeOf((req.body || {}).code)); if (!r) return next();    // код покера — в теле запроса
+    const r = rooms.get(codeOf((req.body || {}).code)); if (!r) return gone(req, res, next, codeOf((req.body || {}).code));    // код покера — в теле запроса
     const u = me(req, res); if (!u) return;
     if (!hit('act' + u.id, 20)) return tooFast(res);
     let i = r.seats.findIndex(s => s && s.id === u.id);
@@ -554,7 +647,7 @@ export function pokerApi({ who, taken, touch }) {
   });
 
   R.get('/room/:code', (req, res, next) => {
-    if (!mine(req)) return next();
+    if (!mine(req)) return gone(req, res, next, codeOf(req.params.code));
     const u = me(req, res); if (!u) return;
     if (!hit('poll' + u.id, 400)) return tooFast(res);
     const x = table(req, res, u); if (!x) return;
@@ -562,7 +655,7 @@ export function pokerApi({ who, taken, touch }) {
   });
 
   R.post('/room/:code/move', (req, res, next) => {
-    if (!mine(req)) return next();
+    if (!mine(req)) return gone(req, res, next, codeOf(req.params.code));
     const u = me(req, res); if (!u) return;
     if (!hit('move' + u.id, 150)) return tooFast(res);
     const x = table(req, res, u); if (!x) return;
@@ -610,7 +703,24 @@ export function pokerApi({ who, taken, touch }) {
     if (!idx.length) return res.status(400).json({ error: 'Укажите карты: 0, 1 или all' });
     h.reveal = h.reveal || {}; const cur = h.reveal[i] || []; h.reveal[i] = [...new Set([...cur, ...idx])].sort();
     log(h, name(r, i) + ' показал ' + h.reveal[i].map(k => card(h.s[i].cards[k])).join(' '));
+    hold(h);
     evt(r, h, 'show', i); r.rev++;
+    res.json(view(r, u));
+  });
+  // «Что было бы дальше»: остаток доски из той же колоды, только после итога раздачи, только участнику; на деньги не влияет
+  R.post('/room/:code/rabbit', (req, res, next) => {
+    if (!mine(req)) return next();
+    const u = me(req, res); if (!u) return;
+    if (!hit('act' + u.id, 40)) return tooFast(res);
+    const x = table(req, res, u); if (!x) return;
+    const { r, i } = x, h = r.hand;
+    if (!h || !h.result || !hs(h, i, u.id) || h.s[i].left || h.board.length >= 5) return res.status(400).json({ error: 'Открывать нечего' });
+    if (!h.rabbit) {
+      h.rabbit = restOfBoard(h);
+      hold(h);
+      log(h, name(r, i) + ' открыл, что было бы дальше (не сыграно)');
+      r.rev++;
+    }
     res.json(view(r, u));
   });
   // реплей последней сыгранной раздачи стола: только публичное + мои карты + вскрытые/показанные
@@ -748,7 +858,11 @@ export function tourOpen(meta, players, sb) {
   return r;
 }
 export function tourRooms(tid) { return [...rooms.values()].filter(r => r.tour && r.tour.tid === tid); }
-export function tourClose(r) { rooms.delete(r.code); }
+export function tourClose(r) {
+  rooms.delete(r.code);
+  closed.set(r.code, { tour: r.tour, at: NOW() });
+  for (const [k, g] of closed) { if (closed.size <= 100 && NOW() - g.at < 3600e3) break; closed.delete(k); }
+}
 export function tourSeat(r, p) {
   const i = r.seats.findIndex(s => !s);
   if (i < 0) return false;
@@ -757,7 +871,7 @@ export function tourSeat(r, p) {
   return true;
 }
 export const _botTurn = r => botTurn(r);   // для симуляции
-export const _t = { rooms, startHand, act, view, tick, showdown, potsOf, handName, newRoomRaw: r => { rooms.set(r.code, r); return r; } };   // для юнит-тестов (tests/poker-engine.test.mjs)
+export const _t = { rooms, closed, restOfBoard, leave, startHand, act, view, tick, showdown, potsOf, handName, newRoomRaw: r => { rooms.set(r.code, r); return r; } };   // для юнит-тестов (tests/poker-engine.test.mjs)
 
 // ── для зала и приглашений в tavern.mjs ─────────────────────────────────────
 export function live(uid) { for (const r of rooms.values()) if (r.seats.some(s => s && s.id === uid)) return r; return null; }

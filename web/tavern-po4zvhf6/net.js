@@ -230,7 +230,7 @@ async function poll() {
   }
   fails = 0;
   apply(v);
-  schedule(room.game === "poker" || room.game === "domino" ? 1000 : room.over ? 5000 : 2000);      // за покерным столом боты ходят часто
+  schedule(room.hand && room.hand.runout ? 400 : room.game === "poker" || room.game === "domino" ? 1000 : room.over ? 5000 : 2000);      // за покерным столом боты ходят часто
 }
 function apply(v) {
   if (v.code !== room.code) return;

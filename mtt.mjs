@@ -448,7 +448,7 @@ export function watch(tr, no) {
   return { no: r.tour.no, code: r.code, sb: r.sb, bb: r.bb, hand: r.n, level: levelInfo(tr),
     seats: r.seats.map((p, i) => { if (!p) return null; const s = h && h.s[i], sh = shown.find((x) => x.seat === i);
       return { name: p.name, stack: p.stack, bot: p.bot || undefined, bet: s ? s.bet : 0, folded: s && s.folded || undefined, allin: s && s.allIn || undefined, dealer: h && h.dealer === i || undefined,
-        inHand: Boolean(s && !s.folded) || undefined, cards: sh ? sh.cards : undefined, offer: M_offer(tr, p.id) }; }),
+        inHand: Boolean(s && !s.folded) || undefined, cards: sh ? sh.cards : (h && h.runout && s && !s.folded && h.open && h.open.includes(i) ? s.cards.map((c) => c.id) : undefined), offer: M_offer(tr, p.id) }; }),
     board: h ? h.board.map((c) => c.id) : [], pot: h ? h.pot : 0, street: h ? h.street : null, toAct: h ? h.toAct : -1,
     result: h && h.result ? { winners: h.result.winners, shown: shown.map((x) => ({ seat: x.seat, cards: x.cards, name: x.name })), uncontested: h.result.uncontested || undefined } : null, log: h ? h.log.slice(-6) : [] };
 }

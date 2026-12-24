@@ -1,0 +1,139 @@
+/* Важные моменты турнира: плашка сверху и полные экраны (tour-fx.js). Стиль таверны: дуб, золото, свечи. */
+.tfx-banner,.tfx-full,.tfx-podium{--gold:#f4d68a;--gold2:#e8c06a;--ink:#f6ebd2;--mut:#d9c08a;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+
+/* плашка: не ловит нажатия, кнопки под ней и на местах */
+.tfx-banner{position:fixed;left:8px;right:8px;margin:0 auto;max-width:440px;top:calc(var(--tgtop,0px) + 3px);z-index:28;pointer-events:none;
+  display:flex;align-items:center;gap:8px;padding:4px 10px;box-sizing:border-box;border-radius:12px;color:var(--ink);text-align:start;
+  border:1px solid var(--gold2);background:linear-gradient(180deg,#4a2d11,#1e1207);
+  box-shadow:0 8px 26px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,232,170,.3),inset 0 0 0 3px rgba(20,11,3,.55);overflow:hidden;animation:tfxDrop .45s cubic-bezier(.2,.9,.3,1.25) both}
+.tfx-banner.out{animation:tfxUp .4s ease-in both}
+.tfx-banner::after{content:"";position:absolute;top:0;bottom:0;width:34%;left:-40%;background:linear-gradient(100deg,transparent,rgba(255,240,190,.28),transparent);animation:tfxShine 1.6s .5s ease-out 1 both}
+.tfx-bimg{width:42px;height:46px;object-fit:contain;flex:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}
+.tfx-btxt{display:flex;flex-direction:column;gap:0;min-width:0;line-height:1.2}
+.tfx-btxt strong{font:700 13.5px/1.2 Georgia,"Times New Roman",serif;color:var(--gold)}
+.tfx-btxt>span{font-size:11.5px;color:var(--mut)}
+.tfx-btxt .tfx-bprz{display:flex;flex-wrap:wrap;align-items:center;gap:1px 9px;font-size:12px;color:var(--ink);font-weight:700}
+.tfx-bprz em{display:inline-flex;align-items:center;gap:4px;font-style:normal;white-space:nowrap}
+.tfx-bprz u{text-decoration:none;display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;font-size:10px;font-weight:800;color:#2a1806;background:radial-gradient(circle at 35% 30%,#fff0b8,#d9a93f)}
+.tfx-bprz .p2 u{background:radial-gradient(circle at 35% 30%,#fff,#aab2b8)}
+.tfx-bprz .p3 u{background:radial-gradient(circle at 35% 30%,#ffd3ae,#b5713d)}
+.tfx-bprz small{font-size:10px;color:var(--mut);font-weight:600}
+
+/* полный экран */
+html.tfx-lock{overflow:hidden}
+.tfx-full{position:fixed;inset:0;z-index:2147483000;display:flex;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;color:var(--ink);text-align:center;
+  padding:calc(var(--tgtop,0px) + 14px) 14px 18px;box-sizing:border-box;background:#120b05;animation:tfxFade .35s ease-out both}
+.tfx-full::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 30%,rgba(120,76,24,.55),rgba(18,11,5,.2) 45%,transparent 70%),linear-gradient(rgba(14,8,3,.5),rgba(14,8,3,.82)),var(--tfx-bg) center bottom/cover no-repeat}
+.tfx-full.tfx-place.calm::before{background:linear-gradient(rgba(10,7,4,.55),rgba(10,7,4,.18) 45%,rgba(10,7,4,.66)),var(--tfx-bg) center bottom/cover no-repeat}
+.tfx-card{position:relative;z-index:1;width:100%;max-width:430px;margin:auto;display:flex;flex-direction:column;align-items:center;gap:6px}
+.tfx-body{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;box-sizing:border-box;padding:18px 16px 16px;border-radius:20px;
+  border:1px solid rgba(232,192,106,.7);background:linear-gradient(180deg,rgba(62,38,15,.93),rgba(24,14,6,.95));
+  box-shadow:0 18px 50px rgba(0,0,0,.65),inset 0 0 0 4px rgba(16,9,3,.6),inset 0 0 0 5px rgba(232,192,106,.25);animation:tfxRise .5s .08s cubic-bezier(.2,.9,.3,1.15) both}
+.tfx-place.calm .tfx-body{background:rgba(24,15,8,.86);border-color:rgba(232,192,106,.35);margin-bottom:auto}
+.tfx-place.calm .tfx-card{margin:8vh auto auto;min-height:0}
+.tfx-art{position:relative;display:grid;place-items:center;animation:tfxPop .6s cubic-bezier(.2,.9,.3,1.35) both}
+.tfx-art>*{grid-area:1/1}
+.tfx-art img.tfx-hero{height:min(30vh,230px);width:auto;max-width:78vw;object-fit:contain;position:relative;filter:drop-shadow(0 12px 18px rgba(0,0,0,.65))}
+.tfx-results .tfx-art img.tfx-hero{height:min(20vh,160px)}
+.tfx-place .tfx-art img.tfx-hero{height:min(23vh,180px)}
+.tfx-rays{width:min(96vw,420px);height:min(96vw,420px);margin:-30% -60px;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(rgba(255,214,120,.17) 0 9deg,transparent 9deg 20deg);
+  -webkit-mask:radial-gradient(circle,#000 18%,transparent 68%);mask:radial-gradient(circle,#000 18%,transparent 68%);animation:tfxSpin 40s linear infinite}
+.tfx-full h2{margin:0;font:700 34px/1.1 Georgia,"Times New Roman",serif;color:var(--gold);text-shadow:0 2px 0 rgba(0,0,0,.5),0 0 22px rgba(232,192,106,.35)}
+.tfx-winner h2{font-size:44px}
+.tfx-results h2{font-size:26px}
+.tfx-place.calm h2{font-size:30px;color:var(--ink);text-shadow:0 2px 6px #000}
+.tfx-kicker{margin:0;font-size:14px;color:var(--mut)}
+.tfx-sub{margin:-4px 0 0;font-size:16px;color:var(--ink)}
+.tfx-note{margin:0;font-size:14px;line-height:1.4;color:var(--mut)}
+.tfx-prize{display:flex;flex-direction:column;align-items:center;gap:1px;width:100%;box-sizing:border-box;padding:10px;border-radius:14px;border:1px solid var(--gold2);
+  background:linear-gradient(180deg,rgba(232,192,106,.24),rgba(232,192,106,.07));position:relative;overflow:hidden}
+.tfx-prize::after{content:"";position:absolute;top:0;bottom:0;width:30%;left:-40%;background:linear-gradient(100deg,transparent,rgba(255,240,190,.3),transparent);animation:tfxShine 3.2s .8s ease-in-out infinite}
+.tfx-prize small{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.tfx-prize b{font:700 28px/1.15 Georgia,serif;color:var(--gold)}
+.tfx-prize em{font-style:normal;font-size:12px;color:var(--mut)}
+.tfx-acts{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:4px}
+.tfx-btn{min-height:48px;border-radius:13px;border:1px solid var(--gold2);font:700 16px system-ui,sans-serif;cursor:pointer;padding:10px 14px}
+.tfx-btn.gold{background:linear-gradient(180deg,#f2d183,#b98a32);color:#2a1806;box-shadow:inset 0 1px 0 rgba(255,246,206,.8),0 4px 12px rgba(0,0,0,.45)}
+.tfx-btn.plain{background:rgba(0,0,0,.25);color:var(--gold);font-weight:600}
+.tfx-btn:disabled{cursor:default}
+
+/* эмблема места: число вёрсткой поверх картинки */
+.tfx-medal{position:relative;display:inline-block;line-height:0;container-type:inline-size;width:64px;aspect-ratio:289/420;flex:none}
+.tfx-medal img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.55))}
+.tfx-medal b{position:absolute;left:50%;top:48.5%;transform:translate(-50%,-50%);font:700 36cqw/1 Georgia,"Times New Roman",serif;color:#5a3a08;text-shadow:0 1px 0 rgba(255,245,200,.8)}
+.tfx-medal.p2 b{color:#3d454c}.tfx-medal.p3 b{color:#4d240c}
+.tfx-art .tfx-medal.tfx-hero{width:min(34vw,150px)}
+
+/* пьедестал */
+.tfx-podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:6px;width:100%;color:var(--ink);text-align:center}
+.tfx-podium.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tfx-podium.n1{grid-template-columns:minmax(0,1fr)}
+.tfx-pod{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:8px 4px 10px;border-radius:13px;border:1px solid rgba(232,192,106,.3);
+  background:linear-gradient(180deg,rgba(232,192,106,.13),rgba(232,192,106,.03));animation:tfxRise .5s cubic-bezier(.2,.9,.3,1.2) both}
+.tfx-pod.p1{padding-top:12px;padding-bottom:22px;border-color:var(--gold2);background:linear-gradient(180deg,rgba(232,192,106,.28),rgba(232,192,106,.07));animation-delay:.3s}
+.tfx-pod.p2{padding-bottom:14px;animation-delay:.18s}
+.tfx-pod.p3{animation-delay:.06s}
+.tfx-pod .tfx-medal{width:44px}.tfx-pod.p1 .tfx-medal{width:56px}
+.tfx-nm{max-width:100%;font-weight:700;font-size:12px;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tfx-pod.me{box-shadow:0 0 0 2px var(--gold) inset}
+.tfx-you{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#2a1806;background:var(--gold);border-radius:8px;padding:0 6px}
+.tfx-amt{display:flex;flex-direction:column;line-height:1.1}
+.tfx-amt b{font:700 16px Georgia,serif;color:var(--gold);white-space:nowrap}
+.tfx-pod.p1 .tfx-amt b{font-size:19px}
+.tfx-amt small{font-size:9.5px;color:var(--mut);letter-spacing:.06em}
+
+/* монеты */
+.tfx-coins{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}   /* за карточкой: текст не перекрывают */
+.tfx-coins i{position:absolute;top:-30px;left:var(--x);width:var(--s);height:var(--s);border-radius:50%;opacity:0;
+  background:radial-gradient(circle at 35% 30%,#fff3b8,#e6b23c 55%,#8a5c10);box-shadow:inset 0 0 0 1.5px rgba(120,76,8,.7);animation:tfxCoin var(--t) var(--d) cubic-bezier(.35,.1,.7,1) 2 both}
+
+/* широкий низкий экран (телефон боком): картинка слева, текст справа */
+@media (max-height:520px) and (min-width:600px){
+  .tfx-card,.tfx-place.calm .tfx-card{flex-direction:row;max-width:760px;gap:18px;justify-content:center;margin:auto}
+  .tfx-body{max-width:440px;gap:7px;padding:12px 14px}
+  .tfx-art img.tfx-hero,.tfx-results .tfx-art img.tfx-hero,.tfx-place .tfx-art img.tfx-hero{height:min(62vh,230px)}
+  .tfx-art .tfx-medal.tfx-hero{width:min(38vh,140px)}
+  .tfx-rays{width:260px;height:260px;margin:-20px -40px}
+  .tfx-full h2{font-size:28px}
+  .tfx-acts{flex-direction:row}.tfx-acts .tfx-btn{flex:1;min-height:42px;font-size:14px}
+  .tfx-podium .tfx-medal,.tfx-pod.p1 .tfx-medal{width:32px}
+  .tfx-pod,.tfx-pod.p1,.tfx-pod.p2{padding:5px 3px}
+  .tfx-winner .tfx-podium{display:none}
+}
+@media (min-width:900px) and (min-height:700px){
+  .tfx-card{max-width:520px}
+  .tfx-pod .tfx-medal{width:56px}.tfx-pod.p1 .tfx-medal{width:74px}
+  .tfx-nm{font-size:15px}
+}
+
+@keyframes tfxDrop{from{transform:translateY(-130%);opacity:0}to{transform:none;opacity:1}}
+@keyframes tfxUp{to{transform:translateY(-130%);opacity:0}}
+@keyframes tfxFade{from{opacity:0}}
+@keyframes tfxRise{from{opacity:0;transform:translateY(22px)}}
+@keyframes tfxPop{from{opacity:0;transform:scale(.6)}}
+@keyframes tfxSpin{to{transform:rotate(360deg)}}
+@keyframes tfxShine{to{left:120%}}
+@keyframes tfxCoin{0%{opacity:0;transform:translateY(0) rotateY(0)}10%{opacity:1}85%{opacity:.9}100%{opacity:0;transform:translateY(105vh) rotateY(900deg)}}
+
+@media (prefers-reduced-motion:reduce){
+  .tfx-banner,.tfx-banner.out,.tfx-full,.tfx-body,.tfx-art,.tfx-pod,.tfx-rays{animation:none!important}
+  .tfx-banner::after,.tfx-prize::after,.tfx-coins{display:none}
+}
+
+/* невысокий телефон (или Telegram не на весь экран): всё сжимаем, чтобы кнопки были видны без прокрутки */
+@media (max-height:760px) and (orientation:portrait){
+  .tfx-full{padding-top:calc(var(--tgtop,0px) + 6px);padding-bottom:8px}
+  .tfx-art img.tfx-hero,.tfx-results .tfx-art img.tfx-hero,.tfx-place .tfx-art img.tfx-hero{height:15vh}
+  .tfx-art .tfx-medal.tfx-hero{width:11vh}
+  .tfx-rays{width:200px;height:200px;margin:-30px -40px}
+  .tfx-body{gap:5px;padding:9px 12px}
+  .tfx-full h2,.tfx-winner h2,.tfx-place.calm h2{font-size:26px}
+  .tfx-sub{font-size:14px}.tfx-note,.tfx-kicker{font-size:12.5px}
+  .tfx-prize{padding:5px}.tfx-prize b{font-size:22px}.tfx-prize em{font-size:11px}
+  .tfx-btn{min-height:40px;font-size:14px;padding:6px 10px}
+  .tfx-acts{gap:6px;margin-top:2px}
+  .tfx-pod,.tfx-pod.p1,.tfx-pod.p2{padding:4px 3px}.tfx-pod.p1{padding-bottom:12px}
+  .tfx-pod .tfx-medal{width:28px}.tfx-pod.p1 .tfx-medal{width:36px}
+  .tfx-nm{font-size:11px}.tfx-amt b,.tfx-pod.p1 .tfx-amt b{font-size:14px}.tfx-amt small{display:none}
+}

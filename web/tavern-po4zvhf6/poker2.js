@@ -1,7 +1,7 @@
 // Покер, новый интерфейс стола (v11, 09.12.2026). Только для админов (index.js). Две темы: «Стандарт» и «Crown».
 // ПРАВИЛО ВЛАДЕЛЬЦА: панель действий не меняет раскладку; кнопки неподвижны (мисклик = потеря денег).
 // Зритель всегда внизу по центру, остальные по кругу по часовой стрелке в порядке мест (до 8). Правила и чужие карты — на сервере.
-import {net, nftText} from "./net.js?v=c5";
+import {net, nftText} from "./net.js?v=c6";
 import {buzz as buzz0} from "./fx.js";
 import {forName, src as avatarSrc, AVATARS} from "../avatar.js";
 import {evaluate} from "./poker-rules.js";
@@ -252,12 +252,25 @@ function drawSeats(v, h, k) {
       + (s.skip || s.away || s.sit ? " out" : "") + (s.nft ? " nft" : ""));
     d.dataset.seat = i; d.style.left = "0px"; d.style.top = "0px";
     const showCards = s.cards && s.cards.length;
-    const cs = el("div", "pcs" + (showCards && !isMe ? " open" : ""));
-    if (showCards) s.cards.forEach(id => { const c = id ? card(id, {deal: "s" + i}) : card("back"); if (best && res) c.classList.add(best.ids.has(id) ? "hit" : "dim"); cs.append(c); });
+    const mucked = Boolean(isMe && s.folded);                    // свои сброшенные: видны только себе, приглушённо
+    const full = showCards && s.cards.every(Boolean);
+    const cs = el("div", "pcs" + (showCards && !isMe ? " open" : "") + (mucked ? " mucked" : ""));
+    if (showCards) s.cards.forEach(id => { const c = id ? card(id, {deal: (h ? h.id : "") + "s" + i}) : card("back"); if (best && res && !mucked) c.classList.add(best.ids.has(id) ? "hit" : "dim"); cs.append(c); });
     else if (h && !s.skip && !s.folded && !isMe) cs.append(card("back"), card("back"));
     // подпись комбинации — ПОД картами: на вскрытии красная, у героя до вскрытия — подсказка
     let cb = null;
-    if (sd && showCards && s.cards.every(Boolean)) { const ev = evaluate(s.cards.concat(h.board).map(parse)); cb = el("div", "cb sd", shortName(ev)); }
+    const rb = (h && h.rabbit) || [], runBoard = h ? h.board.concat(rb) : [];   // доска вместе с «не сыгранными» картами
+    if (sd && full && !rb.length) { const ev = evaluate(s.cards.concat(h.board).map(parse)); cb = el("div", "cb sd", shortName(ev)); }
+    else if (full && h && !s.skip && (h.runout || res || mucked) && (!mucked || S.hint || res)) {
+      const cards = s.cards.concat(runBoard).map(parse);
+      const ev = cards.length >= 5 ? evaluate(cards) : null;
+      const label = ev ? shortName(ev) : preflopName(cards[0], cards[1]).toUpperCase();
+      cb = el("div", "cb" + (mucked || s.folded || rb.length ? " mut" : ""), (rb.length ? "БЫЛО БЫ: " : mucked || s.folded ? "СБРОС: " : "") + label);
+      const ids = new Set(ev ? ev.hand.map(c => c.id) : cards[0].rank === cards[1].rank ? s.cards : []);
+      ids.forEach(id => cs.querySelectorAll(`.pc[data-id="${id}"]`).forEach(c => c.classList.add("hit")));
+      // сбросил: отмечаем и карты стола из своей несостоявшейся комбинации (после итога — только вместе с «не сыгранными», чтобы не путать с комбинацией победителя)
+      if (mucked && S.hint && (!res || rb.length)) ids.forEach(id => $("p2board").querySelectorAll(`.pc[data-id="${id}"]`).forEach(c => c.classList.add("mine")));
+    }
     else if (isMe && !res && S.hint && !s.folded) { const t = myCombo(v, h); if (t) cb = el("div", "cb", t.name.toUpperCase()); if (t && t.ids) t.ids.forEach(id => cs.querySelectorAll(`.pc[data-id="${id}"]`).forEach(c => c.classList.add("hit"))); }
     if (showCards || (!isMe && h && !s.skip && !s.folded)) d.append(cs);
     if (cb) d.append(cb);
@@ -348,11 +361,14 @@ function showdownBest(v, h) {
 // ── центр стола ────────────────────────────────────────────────────────────
 function drawBoard(v, h) {
   const bd = $("p2board"); bd.replaceChildren();
+  const rb = (h && h.rabbit) || [];
   for (let i = 0; i < 5; i++) {
-    const id = h && h.board[i];
-    if (id) { const c = card(id, {deal: "b"}); if (best) c.classList.add(best.ids.has(id) ? "hit" : "dim"); bd.append(c); }
+    const id = h && h.board[i], ghost = h && !id ? rb[i - h.board.length] : null;
+    if (id) { const c = card(id, {deal: h.id + "b"}); if (best) c.classList.add(best.ids.has(id) ? "hit" : "dim"); bd.append(c); }
+    else if (ghost) { const c = card(ghost, {deal: h.id + "r"}); c.classList.add("ghost"); bd.append(c); }
     else bd.append(el("div", "pc slot"));
   }
+  if (rb.length) bd.append(el("span", "ns", "не сыграно · " + rb.length + (rb.length === 1 ? " карта" : rb.length < 5 ? " карты" : " карт")));
   const pot = h ? (h.pot || (h.result ? h.result.winners.reduce((a, w) => a + w.amt, 0) : 0)) : 0;
   const bx = $("p2pot"); bx.replaceChildren();
   if (h && pot) {
@@ -454,14 +470,13 @@ function sounds(v, h) {
 // ── панель действий: раскладка НЕПОДВИЖНА (docs/poker-research.md R14–R31, API: docs/poker-api.md) ──
 // Все элементы создаются один раз в index.html. Меняются только подписи, disabled и состояние — размеры и места никогда.
 const LAB = {"1/3": "⅓", "1/2": "½", "2/3": "⅔", "3/4": "¾", pot: "Банк"};
-let lock = 0, cur = {mode: "none", key: ""}, sentUntil = 0;
+let lock = 0, cur = {mode: "none", key: ""}, sentUntil = 0, amtReset = false;
 // Упрощённая панель (Олег): Фолд / Колл(Чек) / Рейз и три ставки на тех же местах: ×2, ×3, Ва-банк. Ползунка и пред-действий нет.
 function simplePz(v, h, M) {
   const m = v.seats[v.seat], bb = v.tour ? v.tour.bb : v.bb, unit = (m.bet + M.toCall) > 0 ? m.bet + M.toCall : bb, out = new Array(6).fill(null), used = new Set();
   const cl = x => Math.max(M.minTo, Math.min(M.maxTo, Math.round(x)));
   [[0, "×2", 2 * unit], [1, "×3", 3 * unit]].forEach(([i, lab, t]) => { t = cl(t); if (t < M.maxTo && !used.has(t)) { used.add(t); out[i] = [lab, t]; } });
   out[2] = ["Ва-банк", M.maxTo, "all"];
-  M.defX = (out[0] || out[1] || out[2])[1];
   return out;
 }
 function presets6(v, h, M) {                    // ровно 6 мест: Мин, 4 средних, Ва-банк; пустое место остаётся неактивной кнопкой
@@ -486,6 +501,7 @@ function model(v, h) {
   const m = v.seats[v.seat];
   if (v.sit && !(h && h.result)) return {mode: "out", msg: "Ты отсиживаешься · нажми «Я вернулся»"};
   if (!h) return {mode: "none", msg: "Ждём следующую раздачу"};
+  if (h.runout && !h.result) return {mode: "none", msg: v.seats.some(s => s && s.allin) ? "Ва-банк · открываем карты" : "Вскрытие карт"};
   if (h.result) {
     const r = h.result, nm = k => (v.seats[k] || {}).name || "игрок";
     const parts = r.winners.slice().sort((a, b) => (b.seat === v.seat) - (a.seat === v.seat)).map(x => {
@@ -493,29 +509,53 @@ function model(v, h) {
       const lab = sh && sh.cards && sh.cards.every(Boolean) ? shortName(evaluate(sh.cards.concat(h.board).map(parse))) : sh ? sh.name : "";
       return (x.seat === v.seat ? "Ты забираешь " : nm(x.seat) + " забирает ") + n(x.amt) + (lab ? " · " + lab : "");
     });
-    return {mode: "result", canShow: Boolean(h.canShow), msg: parts.join("  |  ") + (r.uncalled && r.uncalled.amt ? "  ·  вернулось " + n(r.uncalled.amt) : ""), mine: r.winners.some(w => w.seat === v.seat)};
+    return {mode: "result", canShow: Boolean(h.canShow), canRabbit: Boolean(h.canRabbit), msg: parts.join("  |  "), sub: r.uncalled && r.uncalled.amt ? "вернулось " + n(r.uncalled.amt) : "", mine: r.winners.some(w => w.seat === v.seat)};
   }
-  if (!m || m.folded || m.allin || m.skip) return {mode: "out", msg: m && m.folded ? "Ты сбросил карты · ждём конец раздачи" : m && m.allin ? "Ва-банк · ждём вскрытие" : "Сядешь со следующей раздачи"};
+  if (!m || m.folded || m.allin || m.skip) return {mode: "out", msg: m && m.folded ? "Сброс · ждём конец раздачи" : m && m.allin ? "Ва-банк · ждём вскрытие" : "Сядешь со следующей раздачи"};
   const toCall = h.toCall != null ? h.toCall : h.need, canCheck = h.canCheck != null ? h.canCheck : toCall <= 0;
   let minTo = h.minTo != null ? h.minTo : m.bet + toCall + h.min; minTo = Math.max(minTo, m.bet + toCall + 1);
   const maxTo = Math.max(minTo, h.maxTo != null ? h.maxTo : m.bet + toCall + h.max);
   const canRaise = (h.canRaise != null ? h.canRaise : h.max > 0) && maxTo > m.bet;
   const allCall = !canCheck && toCall >= m.stack;
-  const M = {mode: h.toAct === v.seat ? "mine" : "idle", toCall, canCheck, minTo, maxTo, canRaise: canRaise && !allCall, allCall, m, h, street: h.street, noRaise: h.noRaise};
+  const M = {mode: h.toAct === v.seat ? "mine" : "idle", toCall, canCheck, minTo, maxTo, canRaise: canRaise && !allCall, allCall, m, h, street: h.street, why: allCall ? undefined : h.why};
+  // ставка по умолчанию: никто ещё не ставил — один большой блайнд; ставка есть — минимальный разрешённый рейз
+  M.def = h.bet > 0 ? minTo : Math.max(minTo, Math.min(maxTo, (v.tour ? v.tour.bb : v.bb)));
   if (M.mode === "mine" && Date.now() < sentUntil) return {mode: "sent", msg: "Ход отправлен…"};
   M.pz = presets6(v, h, M);
   return M;
 }
 const setB = (b, t, dis) => { if (b.textContent !== t) b.textContent = t; if (b.disabled !== dis) b.disabled = dis; };
+// 23.12: строка под столом помещается целиком — главное (кто, сколько, комбинация) в первой строке, «вернулось» мелко второй; не влезает — мельчаем
+let msgKey = "";
+function putMsg(box, main, sub) {
+  const key = main + "|" + sub + "|" + box.clientWidth;
+  if (key === msgKey) return;
+  msgKey = key;
+  const a = el("span", "m1", main), b = el("span", "m2", sub);
+  b.hidden = !sub; box.style.removeProperty("--ms"); box.classList.remove("cut"); box.replaceChildren(a, b); box.title = sub ? main + " · " + sub : main;
+  if (!box.clientHeight) { msgKey = ""; return; }
+  const over = () => box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
+  for (let s = 13; over() && s > 10; ) { s -= .5; box.style.setProperty("--ms", s + "px"); }
+  if (over() && sub) { b.hidden = true; }
+  if (over()) box.classList.add("cut"); else box.classList.remove("cut");
+}
 function renderPanel(v, h) {
   const M = model(v, h), bf = $("p2bf"), bc = $("p2bc"), br = $("p2br"), rg = $("p2rg"), amt = $("p2amt"), mn = $("p2mn"), pl = $("p2pl"), strip = $("p2strip"), msg = $("p2msg");
   const live2 = M.mode === "mine" || M.mode === "idle";
   const simple = $("p2").dataset.panel === "simple";
   if (simple && M.pz) M.pz = simplePz(live, h, M);
-  const key = M.mode + "|" + (live2 ? [M.street, M.toCall, M.minTo, M.maxTo, M.canRaise, M.canCheck, h.toAct].join("|") : M.mode === "result" ? M.canShow : "");
+  const key = M.mode + "|" + (live2 ? [M.street, M.toCall, M.minTo, M.maxTo, M.canRaise, M.canCheck, h.toAct].join("|") : M.mode === "result" ? [M.canShow, M.canRabbit].join("|") : "");
+  // на каждый новый ход и каждую улицу сумма сбрасывается на значение по умолчанию, прежняя не «прилипает»
+  const turnId = h ? h.id + ":" + h.turnNo + ":" + h.street : "";
+  const fresh = M.mode !== "mine" || acts.turn !== turnId;
+  if (fresh) {
+    if (document.activeElement === amt) { amtReset = true; amt.blur(); amtReset = false; }   // снятие фокуса шлёт change с набранной суммой — не принимаем её
+    acts.x = 0; acts.turn = M.mode === "mine" ? turnId : "";
+    document.querySelectorAll("#p2 .dlg").forEach(d => d.remove());   // ход кончился или сменился — старое подтверждение не должно сработать на следующем
+  }
   if (key !== cur.key) { if (simple) acts.x = 0; lock = Date.now() + 350; [bf, bc, br].forEach(b => b.classList.add("lk")); setTimeout(() => [bf, bc, br].forEach(b => b.classList.remove("lk")), 350); }   // R30: защита от мисклика
   M.key = key; cur = M;
-  [bf, bc, br].forEach(b => b.classList.toggle("show", M.mode === "result"));
+  afterBtns(M);
   // пред-действия: всегда 3 места
   if (M.mode === "idle" && pre && pre.id === "call" && pre.n !== M.toCall) pre = null;   // R19
   if (!live2) pre = M.mode === "out" || M.mode === "sent" ? pre : null;
@@ -526,21 +566,25 @@ function renderPanel(v, h) {
   pb.forEach((b, i) => { const id = ["cf", "call", "any"][i]; if (b.textContent !== lab[i]) b.textContent = lab[i];
     b.disabled = M.mode !== "idle" || (id === "call" && !pcall) || (id === "any" && M.allCall); b.classList.toggle("on", Boolean(pre && pre.id === id) && allow); });
   const showMsg = !live2;
-  strip.classList.toggle("msg", showMsg); msg.replaceChildren(el("span", "", showMsg ? M.msg || "" : "")); msg.classList.toggle("win", M.mode === "result" && M.mine);
+  strip.classList.toggle("msg", showMsg); msg.classList.toggle("win", M.mode === "result" && M.mine);
+  putMsg(msg, showMsg ? M.msg || "" : "", showMsg ? M.sub || "" : "");
   // кнопки и ползунок
-  if (M.mode === "result") {
-    setB(bf, "Показать 1", !M.canShow); setB(bc, "Показать 2", !M.canShow); setB(br, "Показать все", !M.canShow);
-    br.classList.remove("allin");
+  br.removeAttribute("data-why");
+  if (M.mode === "result") {                                    // кнопки хода стоят на месте и выключены; «Показать карты» — выше, в зоне ставок
+    setB(bf, "Фолд", true); setB(bc, "Чек", true); setB(br, "Рейз", true); br.classList.remove("allin");
   } else if (live2) {
     const mine = M.mode === "mine";
     setB(bf, "Фолд", !mine);
     setB(bc, M.canCheck ? "Чек" : M.allCall ? "Ва-банк " + n(M.m.stack) : "Колл " + n(M.toCall), !mine);
     if (M.canRaise) {
-      if (!acts.x || acts.x < M.minTo || acts.x > M.maxTo) acts.x = M.defX != null ? M.defX : M.minTo;
+      if (!acts.x || acts.x < M.minTo || acts.x > M.maxTo) acts.x = M.def;
       const all = acts.x >= M.maxTo;
       setB(br, all ? "Ва-банк " + n(M.maxTo) : (M.canCheck ? "Бет " : "Рейз до ") + n(acts.x), !mine);
       br.classList.toggle("allin", all);
-    } else { setB(br, M.noRaise ? "Рейз закрыт" : "Рейз", true); br.classList.remove("allin"); }
+    } else {
+      setB(br, M.why ? "Рейз закрыт" : "Рейз", true); br.classList.remove("allin");
+      if (M.why) br.dataset.why = M.why === "short" ? "неполный олл-ин" : "отвечать некому";
+    }
   } else {
     setB(bf, "Фолд", true); setB(bc, "Чек", true); setB(br, "Рейз", true); br.classList.remove("allin");
   }
@@ -550,7 +594,7 @@ function renderPanel(v, h) {
   if (sl) {
     if (rg.min != M.minTo) rg.min = M.minTo; if (rg.max != M.maxTo) rg.max = M.maxTo;
     if (+rg.value !== acts.x) rg.value = acts.x;
-    if (document.activeElement !== amt) amt.value = acts.x;
+    if (fresh || document.activeElement !== amt) amt.value = acts.x;
   } else { if (rg.max != 100) { rg.min = 0; rg.max = 100; } rg.value = 0; amt.value = ""; }
   [rg, amt, mn, pl].forEach(e => { if (e.disabled === sl) e.disabled = !sl; });
   // пред-действие сработало: ход мой
@@ -562,6 +606,48 @@ function renderPanel(v, h) {
   // автопоказ при победе без вскрытия
   if (M.mode === "result" && M.canShow && S.autoShow) { const k = JSON.stringify(h.result.winners) + h.board.join(); if (autoShown !== k) { autoShown = k; link && link.post("show", {cards: "all"}); } }
 }
+// после раздачи: «Показать карты» и «Что было бы дальше» — в зоне ставок (она в этот момент выключена), НЕ на месте Фолд / Колл / Рейз
+let afterLock = 0;
+function afterBtns(M) {
+  const box = $("p2after"); if (!box) return;
+  const on2 = M.mode === "result" && (M.canShow || M.canRabbit);
+  if (on2 && box.hidden) { afterLock = Date.now() + 400; }
+  box.hidden = !on2;
+  $("p2sizer").classList.toggle("after", on2);
+  if (!on2) return;
+  box.querySelectorAll("[data-show]").forEach(b => b.disabled = !M.canShow);
+  $("p2rab").disabled = !M.canRabbit;
+}
+function buildAfter() {
+  const box = el("div"); box.id = "p2after"; box.hidden = true;
+  const row = el("div", "ar");
+  [["0", "1-ю", "Показать только первую карту"], ["all", "Показать карты", ""], ["1", "2-ю", "Показать только вторую карту"]].forEach(([k, t, tip]) => {
+    const b = el("button", "af", t); b.dataset.show = k; if (tip) b.title = tip;
+    b.onclick = () => { if (Date.now() < afterLock || cur.mode !== "result") return; b.disabled = true; link && link.post("show", {cards: k === "all" ? "all" : [+k]}); buzz("light"); };
+    row.append(b);
+  });
+  const rb = el("button", "af", "Что было бы дальше"); rb.id = "p2rab";
+  rb.onclick = () => { if (Date.now() < afterLock || cur.mode !== "result") return; rb.disabled = true; link && link.post("rabbit", {}); buzz("light"); };
+  box.append(row, rb); $("p2sizer").append(box);
+}
+// банк уезжает к победителю
+function flyPot(v) {
+  if (S.anim === "off") return;
+  const tab = $("p2tab"), pot = document.querySelector("#p2pot .potmain");
+  if (!tab || !pot || !v.hand || !v.hand.result) return;
+  const t = tab.getBoundingClientRect(), a = pot.getBoundingClientRect();
+  v.hand.result.winners.forEach(w => {
+    const pl = document.querySelector('#p2seats .pl[data-seat="' + w.seat + '"] .plate'); if (!pl) return;
+    const b = pl.getBoundingClientRect();
+    for (let k = 0; k < 5; k++) {
+      const c = el("span", "ch pot fly"); c.style.left = (a.left - t.left + 4) + "px"; c.style.top = (a.top - t.top) + "px";
+      tab.append(c);
+      setTimeout(() => { c.style.transform = "translate(" + (b.left + b.width / 2 - a.left - 4) + "px," + (b.top - a.top) + "px)"; c.style.opacity = ".2"; }, 60 + k * 90);
+      setTimeout(() => c.remove(), 1100 + k * 90);
+    }
+  });
+}
+
 // «Фишки закончились»: окно поверх стола (панель действий не двигается, кнопки окна заблокированы первые 0,8 с — защита от мисклика).
 // Кэш-стол: докупить (сумма и баланс) / встать, без ответа 25 с сервер сам поднимает из-за стола. MTT-ребай: условия ребая / встать.
 let brokeKey = "", brokeTimer = 0, addonSkip = false;
@@ -623,7 +709,6 @@ function send(a) { if (dlgOpen()) return; sentUntil = Date.now() + 1500; setTime
 function press(w) {
   if (Date.now() < lock || dlgOpen()) return;
   const M = cur;
-  if (M.mode === "result") { if (!M.canShow) return; const b = $({f: "p2bf", c: "p2bc", r: "p2br"}[w]); b.disabled = true; link && link.post("show", {cards: w === "f" ? [0] : w === "c" ? [1] : "all"}); return; }
   if (M.mode !== "mine") return;
   if (w === "f") M.canCheck ? dialog("Можно бесплатно сделать чек", "Сбросить карты всё равно?", "Чек", "main", "Сбросить", () => send({act: "check"}), () => send({act: "fold", force: true})) : send({act: "fold"});
   else if (w === "c") { const go = () => send({act: M.canCheck ? "check" : "call"}); M.allCall ? dialog("Ва-банк " + n(M.m.stack) + " фишек?", "Это весь твой стол", "Да, ва-банк", "danger", "Отмена", go) : go(); }
@@ -743,7 +828,7 @@ export const poker2 = {
   root: "p2",
   noUndo: true, noLevel: true,
   async open() { on = true; draw(); if (!await net.bots(8)) { on = false; net.home(); } },
-  close() { try { window.Telegram.WebApp.disableClosingConfirmation(); } catch (e) {} on = false; live = null; link = null; acts = {x: 0}; pre = null; logLines = []; seen.clear(); $("restart").hidden = false; },
+  close() { try { window.Telegram.WebApp.disableClosingConfirmation(); } catch (e) {} on = false; live = null; link = null; acts = {x: 0, turn: ""}; pre = null; logLines = []; seen.clear(); $("restart").hidden = false; },
   draw,
   restart() { net.rematch(); },
   pvp: {
@@ -754,6 +839,7 @@ export const poker2 = {
       if (has && !had) { holdUntil = now + (v.tour ? 2500 : 5000); buzz(v.hand.result.winners.some(w => w.seat === v.seat) ? "win" : "soft"); }
       if (!has && had) { pre = null; preSent = ""; }
       pending = null; live = v; draw();
+      if (has && !had) flyPot(v);
     },
   },
   debug: {view: () => live, act: a => link && link.send(a), settings: S},
@@ -824,7 +910,7 @@ function setupExtras() {
 
 function bind() {
   if (bound) return; bound = true;
-  applyS(); loadCloud(() => { applyS(); draw(); }); cfgLoad(); setupExtras();
+  applyS(); loadCloud(() => { applyS(); draw(); }); cfgLoad(); setupExtras(); buildAfter();
   const root = $("p2");
   root.addEventListener("click", e => { const b = e.target.closest && e.target.closest("button"); if (b && !b.disabled && !b.closest("#p2btns")) play("click"); }, true);
   $("p2opt").onclick = () => { setOpen = !setOpen; if (setOpen) logOpen = false; drawLog(); drawSet(); };
@@ -838,7 +924,7 @@ function bind() {
   for (let i = 0; i < 6; i++) { const b = el("button", "pz"); b.onclick = () => { const q = cur.pz && cur.pz[i]; if (q && cur.mode === "mine") { setX(q[1]); buzz("light"); } }; pr.append(b); }
   const st = () => Math.max(1, live && live.tour ? live.tour.bb : (live ? live.bb : 1));
   $("p2rg").oninput = () => setX(+$("p2rg").value);
-  $("p2amt").onchange = () => setX(+String($("p2amt").value).replace(/\D/g, ""));
+  $("p2amt").onchange = () => amtReset || setX(+String($("p2amt").value).replace(/\D/g, ""));
   $("p2mn").onclick = () => setX(acts.x - st()); $("p2pl").onclick = () => setX(acts.x + st());
   $("p2wStart").onclick = () => link && link.post("start", {fill: false});
   $("p2wBots").onclick = () => link && link.post("start", {fill: true});

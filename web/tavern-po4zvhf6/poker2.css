@@ -106,7 +106,14 @@ body:has(#p2:not([hidden])) #bar .radiola,body:has(#p2:not([hidden])) #radioHost
 .pl .pcs.open{--cw:calc(var(--ow)*1.5);margin-bottom:4px}
 .cb{position:relative;z-index:3;margin:0 0 3px;background:#1c2b24;border:1px solid var(--ok);color:#c8ffd8;border-radius:6px;padding:1px 8px;font-weight:800;font-size:calc(clamp(9.5px,2.9cqw,12.5px)*var(--k));white-space:nowrap;letter-spacing:.02em}
 .cb.sd{background:#b3202a;border-color:#ff7a82;color:#fff}
-.pl.folded .pcs{display:none}
+.pl.me.folded .pcs.mucked .pc{filter:grayscale(.9) brightness(.55);opacity:.55}
+.pl.me.folded .pcs.mucked .pc.hit{filter:grayscale(.5) brightness(.75);opacity:.75;box-shadow:0 0 0 2px #c9a75c,0 0 8px #c9a75c88}
+#p2board .pc.mine{outline:2px dashed #cfd8de;outline-offset:1px}
+.cb.mut{background:#23282d;border-color:#8b98a3;color:#dbe2e8}
+.pc.ghost{opacity:.62;outline:1.5px dashed #e8edf0aa;outline-offset:-2px;filter:saturate(.55)}
+#p2board{position:relative}
+#p2board .ns{position:absolute;left:50%;top:calc(100% + 2px);transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;color:#fff;background:#000c;border:1px dashed #ffffff66;border-radius:8px;padding:0 8px;z-index:6}
+.ch.fly{position:absolute;z-index:8;width:22px;height:18px;pointer-events:none;transition:transform .7s cubic-bezier(.4,0,.6,1),opacity .7s ease-in}
 .pl.folded .plate{background:#2a2e32;border-color:#3a3f44;color:#8e969c;filter:saturate(.3)}
 .pl.out .plate{opacity:.6}
 .plate{position:relative;z-index:1;display:flex;align-items:center;gap:6px;min-width:calc(var(--ow)*3);max-width:calc(var(--ow)*4.4);background:var(--plate);border:1.5px solid var(--plate-bd);border-radius:10px;padding:3px 10px 4px 4px;box-shadow:0 2px 6px #0009;font-size:calc(clamp(11px,min(3.4cqw,2.5cqh),14.5px)*var(--k))}
@@ -158,8 +165,10 @@ body:has(#p2:not([hidden])) #bar .radiola,body:has(#p2:not([hidden])) #radioHost
 #p2 .clk.low{color:#ff6b6b}
 #p2strip.msg .pre{visibility:hidden}
 #p2strip.msg #p2msg{display:flex}
-#p2msg{display:none;position:absolute;left:0;right:80px;top:0;bottom:0;align-items:center;justify-content:center;text-align:center;color:var(--mut);white-space:nowrap;overflow:hidden;font-weight:600;background:var(--bg);border-radius:8px}
-#p2msg span{overflow:hidden;text-overflow:ellipsis}
+#p2msg{display:none;position:absolute;left:0;right:0;top:0;bottom:0;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--mut);overflow:hidden;font-weight:600;font-size:var(--ms,13px);line-height:1.12;background:var(--bg);border-radius:8px}
+#p2msg span{max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
+#p2msg .m2{font-size:.85em;font-weight:600;opacity:.8}
+#p2msg.cut .m1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #p2msg.win{color:#c8ffd8;font-weight:800}
 #p2sizer{display:grid;grid-template-rows:32px 30px;gap:4px;min-width:0}
 #p2presets{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;min-width:0}
@@ -318,3 +327,17 @@ body:has(#p2:not([hidden])) #bar button{pointer-events:auto}
 
 /* 12.12: турнир в горизонтали — блайнды слева от кнопок «Выйти»/«Голос», а не под ними */
 #p2.wide[data-tour] #p2info{left:84px;transform:none;flex-wrap:wrap;gap:0 8px;max-width:calc(50% - 170px);text-align:left}
+
+/* 23.12: после раздачи — «Показать карты» / «Что было бы дальше» в зоне ставок. Кнопки Фолд / Колл / Рейз не двигаются. */
+#p2sizer{position:relative}
+#p2sizer.after #p2presets,#p2sizer.after #p2slrow{visibility:hidden}
+#p2after{position:absolute;inset:0;display:grid;grid-template-rows:1fr 1fr;gap:4px}
+#p2after .ar{display:grid;grid-template-columns:56px 1fr 56px;gap:4px;min-height:0}
+#p2 .af{min-width:0;min-height:0;border-radius:8px;background:var(--soft);border:1.5px solid var(--acc);color:var(--ink);font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;padding:0 4px}
+#p2 .ar .af+.af{font-size:14px}
+#p2 .af:disabled{opacity:.35;cursor:default}
+#p2[data-skin=tav] .af{background:#2a1c12;color:#f1e6cc}
+/* причина закрытого рейза — внутри той же кнопки, размер и место не меняются */
+#p2 #p2br[data-why]{white-space:normal;line-height:1.1;font-size:clamp(13px,3.6vw,16px)}
+#p2 #p2br[data-why]:after{content:attr(data-why);display:block;font-size:11px;font-weight:700;white-space:nowrap}
+#p2 #p2br[data-why]:disabled{opacity:.62}

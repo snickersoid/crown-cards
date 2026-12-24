@@ -7,6 +7,7 @@ const tp = await import('../tavern-poker.mjs');
 const { evaluate, HANDS } = await import('../web/tavern-po4zvhf6/poker-rules.js');
 const T = tp._t;
 tp.tourHooks({ beforeHand: () => true, view: () => ({}), bustMsg: () => '', awayMs: 0 });
+tp.setPace(0); tp.setHandLog(null);   // паузы вскрытия проверяются отдельно: tests/poker-table.test.mjs
 
 // ── помощники ──
 const RK = { T: 10, J: 11, Q: 12, K: 13, A: 14 };
