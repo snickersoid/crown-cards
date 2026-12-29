@@ -168,6 +168,9 @@ async function sendStartArt(chatId, art, caption, replyMarkup) {
   return false;
 }
 
+// TG-LINKS 29.12 (Олег): канал и чат под картинкой /start
+const TG_LINKS = {"ru":["Канал","Чат"],"uk":["Канал","Чат"],"en":["Channel","Chat"],"es":["Canal","Chat"],"pt":["Canal","Chat"],"de":["Kanal","Chat"],"tr":["Kanal","Sohbet"],"id":["Kanal","Obrolan"],"vi":["Kênh","Trò chuyện"],"zh":["频道","聊天"],"ja":["チャンネル","チャット"],"ko":["채널","채팅"],"hi":["चैनल","चैट"],"ar":["القناة","الدردشة"]};
+const tgLinks = (l) => { const x = TG_LINKS[l] || TG_LINKS.en; return [{ text: '📢 ' + x[0], url: 'https://t.me/hificrownville' }, { text: '💬 ' + x[1], url: 'https://t.me/chathificrownville' }]; };
 // START-ART-14 04.12: главная кнопка /start — как на картинке этого языка.
 const START_PLAY = { ru: 'ИГРАТЬ / ПРОДОЛЖИТЬ', en: 'PLAY / CONTINUE', uk: 'ГРАТИ / ПРОДОВЖИТИ', es: 'JUGAR / CONTINUAR', pt: 'JOGAR / CONTINUAR', de: 'SPIELEN / WEITER', tr: 'OYNA / DEVAM ET', id: 'MAIN / LANJUTKAN', vi: 'CHƠI / TIẾP TỤC', zh: '开始 / 继续游戏', ja: 'プレイ / 続ける', ko: '플레이 / 계속하기', hi: 'खेलें / जारी रखें', ar: 'العب / تابع' };
 
@@ -205,6 +208,7 @@ async function handle(m) {
         let sent = false;
         if (t.startsWith('/start')) {   // START-ART: картинка только на /start; /rules и /play как были
           kb.inline_keyboard[0][0].text = '▶️ ' + START_PLAY[lang];
+          kb.inline_keyboard.push(tgLinks(lang));
           sent = await sendStartArt(m.chat.id, lang === 'ru' || lang === 'uk' ? 'ru' : 'en', hello + tr(lang, WELCOME), kb);   // START-ART: две картинки
         }
         if (!sent) await call('sendMessage', {
